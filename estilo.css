@@ -204,3 +204,28 @@ dialog::backdrop{background:#000000c7;opacity:0;transition:opacity .2s ease,over
 /* Miniaturas de Hevy: fondo blanco propio, para que no floten sobre el oscuro */
 .named{display:flex;align-items:center;gap:12px}.thumb{flex:none;width:44px;height:44px;border-radius:10px;object-fit:contain;background:#fff;padding:2px}.thumb.lg{width:72px;height:72px;border-radius:14px}.pick .thumb{width:32px;height:32px;border-radius:8px}
 @media(max-width:760px){.pick .thumb{display:none}.thumb.lg{width:56px;height:56px}}
+
+/* Rangos en cristal refractado: cuerpo metálico teñido del color del rango, borde de luz y un haz con franjas de color que cruza la palabra. */
+@property --b{syntax:'<number>';inherits:true;initial-value:.68}
+.glass{position:relative;display:inline-flex;white-space:nowrap;filter:drop-shadow(0 -.016em 0 #ffffff70) drop-shadow(0 .04em .06em #000d) drop-shadow(0 0 .45em color-mix(in srgb,var(--rank) 30%,transparent))}
+.glass i{font-style:normal;display:inline-block;color:transparent;--c:calc(var(--b) * 100%);background-size:var(--W,100%) 100%;background-position:calc(var(--x,0px) * -1) 0;background-repeat:no-repeat;
+  background-image:linear-gradient(100deg,#0000 calc(var(--c) - 22%),color-mix(in oklab,color-mix(in oklab,var(--rank) 25%,#ff8f4a) 80%,#0000) calc(var(--c) - 7%),#fff calc(var(--c) - 2.5%),#fff calc(var(--c) + 1.5%),color-mix(in oklab,color-mix(in oklab,var(--rank) 20%,#5cc8ff) 80%,#0000) calc(var(--c) + 6%),color-mix(in oklab,#b78cff 60%,#0000) calc(var(--c) + 12%),#0000 calc(var(--c) + 22%)),
+  linear-gradient(180deg,color-mix(in oklab,var(--rank) 16%,#fff) 0%,color-mix(in oklab,var(--rank) 42%,#8d9994) 40%,#f2fff9 47%,color-mix(in oklab,var(--rank) 26%,#0e1411) 54%,color-mix(in oklab,var(--rank) 78%,#0b100e) 80%,color-mix(in oklab,var(--rank) 50%,#fff) 100%);
+  -webkit-background-clip:text;background-clip:text}
+@media(prefers-reduced-motion:no-preference){.glass{animation:beam 13s .3s infinite cubic-bezier(.65,0,.35,1)}.glass i{animation:lift .95s calc(.08s + var(--i) * .5s / var(--n)) both var(--out)}}
+@keyframes beam{0%{--b:-.3}26%{--b:.6}70%{--b:.76}100%{--b:1.35}}@keyframes lift{from{opacity:0;transform:translateY(.4em)}}
+.enter>.stage .hero h1:has(.glass){animation:none}.ladder .me h3{color:inherit}
+
+/* Detalles de interfaz: aviso de novedad, selector de idioma, contadores y tarjetas enmarcadas. */
+.news{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-bottom:22px;padding:6px 14px 6px 6px;border-radius:12px;corner-shape:bevel;background:#ffffff08;box-shadow:inset 0 0 0 1px #ffffff17;color:var(--soft);font-size:15px;text-decoration:none;transition:box-shadow .2s ease}
+.news span{padding:3px 9px;border-radius:8px;corner-shape:bevel;background:color-mix(in srgb,var(--go) 16%,transparent);color:var(--go);font-weight:700;font-size:13px}
+.news b{color:var(--ink);font-weight:650}.news b::after{content:"";display:inline-block;width:.42em;height:.42em;margin-left:.45em;border:solid currentColor;border-width:2px 2px 0 0;transform:translateY(-.08em) rotate(45deg);transition:transform .2s var(--out)}
+@media(hover:hover) and (pointer:fine){.news:hover{box-shadow:inset 0 0 0 1px #ffffff33}.news:hover b::after{transform:translate(3px,-.08em) rotate(45deg)}}
+.lang{display:flex;margin-left:auto;padding:3px;border-radius:12px;corner-shape:bevel;background:#ffffff0a;box-shadow:inset 0 0 0 1px #ffffff14}.lang~#sync{margin-left:0}
+.lang button{border:0;min-width:42px;height:34px;padding:0 10px;border-radius:9px;corner-shape:bevel;background:none;color:var(--mute);font:700 13px/1 Archivo,sans-serif;letter-spacing:.02em;transition:color .16s ease,background-color .2s ease}
+.lang [aria-pressed=true]{background:var(--ink);color:var(--bg)}@media(hover:hover){.lang button:not([aria-pressed=true]):hover{color:var(--ink)}}
+.pick h3 small{margin-left:4px;padding:1px 7px;border-radius:6px;background:#ffffff0d;color:var(--mute);font-size:12px;font-weight:650;font-variant-numeric:tabular-nums}
+.sample>ul{padding:8px;border-radius:22px;corner-shape:bevel;background:linear-gradient(#ffffff0b,#ffffff03);box-shadow:inset 0 0 0 1px #ffffff12}
+.facts>div{padding:22px 22px 24px;border-radius:16px;corner-shape:bevel;background:linear-gradient(#121916,#0c110f);box-shadow:inset 0 0 0 1px #ffffff10;transition:box-shadow .2s ease}
+@media(hover:hover) and (pointer:fine){.facts>div:hover{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--go) 35%,transparent)}}
+@media(max-width:760px){body.in .lang{display:none}.news{font-size:14px}}
