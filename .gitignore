@@ -1,0 +1,11 @@
+.env
+*.db
+*.db-*
+.claude/
+.impeccable/
+# Llevan el logo de Hevy: no se publican sin su permiso por escrito
+insignias-hevy/
+# Primera versión, solo como recuerdo
+prototipo/
+# Textos del formulario: no hace falta publicarlos
+CONCURSO.md

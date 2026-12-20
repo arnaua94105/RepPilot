@@ -1,0 +1,16 @@
+{
+  "name": "rep-pilot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Your next Hevy session, worked out from your own history.",
+  "author": "Arnau Garcia Lluch",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "start": "node servidor.js",
+    "demo": "node prueba/local.js",
+    "test": "node --test prueba/*.test.js"
+  }
+}

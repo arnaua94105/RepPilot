@@ -1,0 +1,29 @@
+# Alojamiento en Render: crea el servicio con su dirección https y un disco para la base de datos.
+services:
+  - type: web
+    name: rep-pilot
+    runtime: node
+    region: frankfurt
+    plan: starter # el plan gratuito no admite disco y perdería los datos
+    buildCommand: node --test prueba/*.test.js
+    startCommand: node servidor.js
+    healthCheckPath: /salud
+    disk:
+      name: datos
+      mountPath: /datos
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 26.13.1
+      - key: HOST
+        value: 0.0.0.0
+      - key: BASE_DATOS
+        value: /datos/rep-pilot.db
+      - key: CLAVE_DATOS
+        generateValue: true # cifra las conexiones: no la cambies después
+      - key: HEVY_CLIENT_ID
+        sync: false
+      - key: HEVY_CLIENT_SECRET
+        sync: false
+      - key: CONTACTO
+        sync: false
