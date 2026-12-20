@@ -29,7 +29,7 @@ module.exports = function falso({ day = new Date().toISOString().slice(0, 10), s
       const ev = [...people[id].filter(w => Date.parse(w.updated_at) >= Date.parse(since) && Date.parse(w.start_time) < Date.now()).map(workout => ({ type: 'updated', workout, t: workout.updated_at })), ...(deleted[id] || []).map(d => ({ type: 'deleted', id: d, t: '9' }))].sort((a, b) => a.t < b.t ? 1 : -1);
       return j(200, { page, page_count: count(ev), events: cut(ev) });
     }
-    if (u.pathname === '/v1/exercise_templates') return size > 100 ? j(400, {}) : j(200, { page, page_count: count(ejemplo.templates), exercise_templates: cut(ejemplo.templates) });
+    if (u.pathname === '/v1/exercise_templates') return size > 100 ? j(400, {}) : j(200, { page, page_count: count(ejemplo.templates), exercise_templates: cut(ejemplo.templates.map(t => ({ ...t, thumbnail_url: t.id === ids.bench ? 'https://img.example/banca.png' : t.id === ids.row ? 'javascript:alert(1)' : null }))) });
     if (st.noRoutines && u.pathname.startsWith('/v1/routines')) return j(403, {});
     if (u.pathname === '/v1/routines') return size > 10 ? j(400, {}) : j(200, { page, page_count: count(routines[id]), routines: cut(routines[id]) });
     const rt = routines[id].find(x => u.pathname === '/v1/routines/' + x.id);

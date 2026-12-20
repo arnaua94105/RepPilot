@@ -75,7 +75,7 @@ module.exports = function hevy(cfg, store) {
     async templates(id, wanted) {
       const left = new Set(wanted), found = [];
       for (let page = 1, pages = 1; page <= pages && left.size; page++) { const d = await get(id, '/v1/exercise_templates?' + new URLSearchParams({ page, pageSize: 100 })); for (const t of d.exercise_templates) if (left.delete(t.id)) found.push(t); pages = d.page_count; }
-      return [...found, ...[...left].map(id => ({ id, type: '', equipment: '' }))];
+      return [...found, ...[...left].map(id => ({ id, type: '', equipment: '', thumbnail_url: '' }))];
     },
     events: async (id, since) => (await pages(page => get(id, '/v1/workouts/events?' + new URLSearchParams({ page, pageSize: 10, since })))).flatMap(d => d.events),
     validSignature(raw, header = '') {

@@ -4,7 +4,7 @@ const { serve, create } = require('../servidor.js'), falso = require('./hevy-fal
 // Con MOTOR=postgres, las mismas pruebas usan Postgres de verdad (PGlite) en vez de SQLite.
 async function base_datos(t) {
   if (process.env.MOTOR !== 'postgres') return ':memory:';
-  const { PGlite } = require('@electric-sql/pglite'), db = new PGlite(); await db.exec(require('node:fs').readFileSync(require('node:path').join(__dirname, '../netlify/database/migrations/0001_inicio.sql'), 'utf8'));
+  const { PGlite } = require('@electric-sql/pglite'), db = new PGlite(); for (const m of require('../almacen.js').SCHEMA) await db.exec(m);
   t.after(() => db.close());
   // PGlite tiene una sola conexión: se reparte por turnos, como haría un grupo de conexiones de tamaño 1.
   let tail = Promise.resolve(); const turn = () => { let free; const prev = tail; tail = new Promise(r => { free = r; }); return prev.then(() => free); };
@@ -167,7 +167,14 @@ test('historial largo: muchas paginas, sin perder ni repetir entrenos', async t 
   for (let i = 0; i < 437; i++) { const at = new Date(day + i * 36e5).toISOString(); f.people.alex.push({ ...w, id: 'w' + i, start_time: at, updated_at: at }); }
   await (await login('alex')).setup(); const l = await app.store.workouts('uid-alex'); a.equal(l.length, 437); a.equal(new Set(l.map(w => w.id)).size, 437);
 });
-test('la migracion de Netlify es el mismo esquema que usa la app', () => a.equal(require('node:fs').readFileSync(require('node:path').join(__dirname, '../netlify/database/migrations/0001_inicio.sql'), 'utf8').replace(/\r\n/g, '\n'), require('../almacen.js').SCHEMA));
+test('las migraciones de Netlify son el mismo esquema que usa la app', () => {
+  const dir = require('node:path').join(__dirname, '../netlify/database/migrations'), fs = require('node:fs');
+  a.deepEqual(fs.readdirSync(dir).sort().map(f => fs.readFileSync(require('node:path').join(dir, f), 'utf8').replace(/\r\n/g, '\n')), require('../almacen.js').SCHEMA);
+});
+test('miniaturas: solo direcciones https de Hevy, y en las recomendaciones', async t => {
+  const { f, login } = await setup(t), d = (await (await login('alex')).setup()).d, th = d.plan.thumbs;
+  a.deepEqual(Object.values(th), ['https://img.example/banca.png']); a.equal(th[f.ids.bench], 'https://img.example/banca.png'); a.equal(bench({ d }).t, f.ids.bench);
+});
 test('demo: completa, inventada y sin tocar Hevy', async t => {
   const { f, base } = await setup(t), d = await (await fetch(base + '/api/demo')).json(); a.equal(d.demo, true); a.equal(d.missions.length, 3); a.equal(d.people.length, 6); a.equal(f.st.paths.length, 0);
   a.deepEqual([...new Set(d.plan.routines.flatMap(r => r.recs).map(r => r.action))].sort(), ['down', 'none', 'reps', 'up']);

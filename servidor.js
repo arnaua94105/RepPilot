@@ -41,24 +41,26 @@ function create(cfg, now = () => new Date()) {
       const u = await store.user(id); if (!u?.bodyweight || (waited && !full)) return; // sin perfil aceptado no se lee nada
       const at = new Date(now() - 60000).toISOString(), since = oldest(u);
       try {
-        const [events, plan] = await Promise.all([hevy.events(id, full || !u.synced ? since + 'T00:00:00Z' : u.synced), readRoutines(id)]);
+        const [events, list] = await Promise.all([hevy.events(id, full || !u.synced ? since + 'T00:00:00Z' : u.synced), readRoutines(id)]);
         if (!await store.user(id)) return;
         const last = new Map(), put = [], drop = [];
         for (const e of events.reverse()) { const k = e.type === 'deleted' ? e.id : e.workout.id; last.set(k, e); }
         for (const [k, e] of last) { const r = e.type !== 'deleted' && reduce(e.workout, u.tz); r && r.date >= since ? put.push(r) : drop.push(k); }
         await store.update(id, put, drop, since, at);
-        if (plan) { await store.putTemplates(id, plan.found); await store.putRoutines(id, plan.list); } else await store.routinesFailed(id);
+        if (list) await store.putRoutines(id, list); else await store.routinesFailed(id);
+        await readTemplates(id, list || []);
         await settle(id);
       } catch (e) { if (e.revoked) { await store.remove(id); throw fail(401, 'Hevy se ha desconectado. Vuelve a entrar.'); } throw e; }
     }).finally(() => syncing.delete(id)));
     return syncing.get(id);
   }
   // Sin rutinas, el resto de la app sigue funcionando.
-  async function readRoutines(id) {
-    try {
-      const list = await hevy.routines(id), known = await store.templates(id), need = [...new Set(list.flatMap(r => r.exercises.map(x => x.exercise_template_id)))].filter(t => !known.has(t));
-      return { list, found: need.length ? await hevy.templates(id, need) : [] };
-    } catch (e) { if (e.revoked) throw e; return null; }
+  const readRoutines = id => hevy.routines(id).catch(e => { if (e.revoked) throw e; return null; });
+  // Fichas de los ejercicios de las rutinas y del historial: tipo, material y miniatura. Solo pide las que faltan.
+  async function readTemplates(id, list) {
+    const known = await store.templates(id), used = new Set([...list.flatMap(r => r.exercises.map(x => x.exercise_template_id)), ...(await store.workouts(id)).flatMap(w => w.exercises.map(x => x.t))]);
+    const need = [...used].filter(t => t && known.get(t)?.thumb == null);
+    if (need.length) await store.putTemplates(id, await hevy.templates(id, need).catch(e => { if (e.revoked) throw e; return []; }));
   }
   // Reparte la XP pendiente. Se puede repetir las veces que haga falta: cada premio tiene su clave.
   async function settle(id, u, workouts) {
@@ -93,10 +95,10 @@ function create(cfg, now = () => new Date()) {
       return { id: r.id, title: r.title, updated: r.updated_at, last: workouts.reduce((m, w) => w.routine === r.id && w.date > m ? w.date : m, '') || null, recs: r.exercises.map(x => {
         const turn = turns[x.exercise_template_id] = (turns[x.exercise_template_id] ?? -1) + 1, f = tpl.get(x.exercise_template_id);
         const rec = Piloto.recommend({ x, turn, routine: r.id, workouts, today: day, unit: u.unit, gear: gearOf(u), type: f?.type, equipment: f?.equipment }), now = x.sets.filter(main).map(s => ({ kg: s.weight_kg ?? null, reps: s.reps ?? null, range: s.rep_range?.end ? [s.rep_range.start, s.rep_range.end] : null }));
-        return { ...rec, now, same: !!rec.sets && rec.sets.every((s, i) => near(s.kg, now[i].kg) && (now[i].range || s.reps === now[i].reps)), skipped: !!rec.last && skips.has(`${r.id}:${x.index}:${rec.last.date}`) };
+        return { ...rec, t: x.exercise_template_id, now, same: !!rec.sets && rec.sets.every((s, i) => near(s.kg, now[i].kg) && (now[i].range || s.reps === now[i].reps)), skipped: !!rec.last && skips.has(`${r.id}:${x.index}:${rec.last.date}`) };
       }) };
     });
-    return { routines, next: Piloto.nextRoutine(list, workouts, day), ok: !!u.routines_ok, check: Piloto.check(list, workouts, { unit: u.unit, gear: gearOf(u), card: t => tpl.get(t) }) };
+    return { routines, thumbs: Object.fromEntries([...tpl].filter(([, f]) => f.thumb).map(([k, f]) => [k, f.thumb])), next: Piloto.nextRoutine(list, workouts, day), ok: !!u.routines_ok, check: Piloto.check(list, workouts, { unit: u.unit, gear: gearOf(u), card: t => tpl.get(t) }) };
   }
   const result = (u, workouts, start, until) => evaluate({ bodyweight: u.bodyweight, table: u.tbl, workouts }, start, until);
 
@@ -272,7 +274,7 @@ function create(cfg, now = () => new Date()) {
 
 const headers = base => ({
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
-  'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  'content-security-policy': "default-src 'self'; img-src 'self' https: data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   ...(base.startsWith('https') && { 'strict-transport-security': 'max-age=31536000' }),
 });
 const page = (f, cfg) => { const d = fs.readFileSync(path.join(__dirname, f)); return f.endsWith('.html') ? d.toString().replaceAll('{{CONTACTO}}', cfg.contact.replace(/[&<>"]/g, c => `&#${c.charCodeAt()};`)).replaceAll('{{URL}}', cfg.baseUrl) : d; };

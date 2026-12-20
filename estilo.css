@@ -200,3 +200,7 @@ dialog::backdrop{background:#000000c7;opacity:0;transition:opacity .2s ease,over
   .sets li{gap:8px}.sets .rg{min-width:50px}.step input:not([type=checkbox]){width:64px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important;transition-delay:0s!important}.btn.busy::after,.wait i{animation-duration:1.4s!important}.sweep,.ring,.glint{display:none}}
+
+/* Miniaturas de Hevy: fondo blanco propio, para que no floten sobre el oscuro */
+.named{display:flex;align-items:center;gap:12px}.thumb{flex:none;width:44px;height:44px;border-radius:10px;object-fit:contain;background:#fff;padding:2px}.thumb.lg{width:72px;height:72px;border-radius:14px}.pick .thumb{width:32px;height:32px;border-radius:8px}
+@media(max-width:760px){.pick .thumb{display:none}.thumb.lg{width:56px;height:56px}}

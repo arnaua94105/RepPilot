@@ -3,7 +3,7 @@ const { randomBytes, createCipheriv, createDecipheriv, createHash } = require('n
 const hash = s => createHash('sha256').update(s).digest('hex');
 
 // Debe coincidir con netlify/database/migrations (lo comprueba una prueba).
-const SCHEMA = `CREATE TABLE leagues(code TEXT PRIMARY KEY, name TEXT NOT NULL, start TEXT NOT NULL, tz TEXT NOT NULL, last TEXT);
+const SCHEMA = [`CREATE TABLE leagues(code TEXT PRIMARY KEY, name TEXT NOT NULL, start TEXT NOT NULL, tz TEXT NOT NULL, last TEXT);
 CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT NOT NULL, tokens TEXT NOT NULL, bodyweight DOUBLE PRECISION, tbl TEXT, tz TEXT NOT NULL DEFAULT 'Europe/Madrid', goal INTEGER NOT NULL DEFAULT 3, unit TEXT NOT NULL DEFAULT 'kg', gear TEXT, since TEXT, seen INTEGER NOT NULL DEFAULT -1, routines_ok INTEGER NOT NULL DEFAULT 1, consent_at TEXT, synced TEXT, league TEXT REFERENCES leagues(code), division INTEGER, share_at TEXT);
 CREATE TABLE workouts("user" TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, id TEXT NOT NULL, date TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY("user",id));
 CREATE TABLE routines("user" TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, id TEXT NOT NULL, pos INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY("user",id));
@@ -15,12 +15,14 @@ CREATE TABLE skips("user" TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, 
 CREATE TABLE sessions(hash TEXT PRIMARY KEY, "user" TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires BIGINT NOT NULL);
 CREATE TABLE locks(key TEXT PRIMARY KEY, token TEXT NOT NULL, until BIGINT NOT NULL);
 CREATE INDEX users_league ON users(league);
-`;
+`, `ALTER TABLE templates ADD COLUMN thumb TEXT;
+`];
 
 // Cada motor ofrece lo mismo: all (una consulta) y batch (varias, todas o ninguna).
 function sqlite(file) {
   const { DatabaseSync } = require('node:sqlite'), db = new DatabaseSync(file), all = (q, a = []) => db.prepare(q).all(...a);
-  db.exec('PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA journal_mode=WAL;' + SCHEMA.replaceAll('INTEGER GENERATED ALWAYS AS IDENTITY', 'INTEGER').replaceAll('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS').replaceAll('CREATE INDEX', 'CREATE INDEX IF NOT EXISTS'));
+  db.exec('PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA journal_mode=WAL;' + SCHEMA[0].replaceAll('INTEGER GENERATED ALWAYS AS IDENTITY', 'INTEGER').replaceAll('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS').replaceAll('CREATE INDEX', 'CREATE INDEX IF NOT EXISTS'));
+  for (const m of SCHEMA.slice(1)) try { db.exec(m); } catch {} // ya aplicada
   return {
     all: async (q, a) => all(q, a), close: () => db.close(),
     async batch(list) { db.exec('BEGIN IMMEDIATE'); try { for (const [q, a] of list) all(q, a); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; } },
@@ -69,8 +71,9 @@ module.exports = function almacen(db, keyHex) {
     putRoutines: (id, list) => batch([['DELETE FROM routines WHERE "user"=?', [id]], ...rows('routines("user",id,pos,data)', [...new Map(list.map((r, i) => [r.id, [id, r.id, i, JSON.stringify(r)]])).values()], 'ON CONFLICT("user",id) DO UPDATE SET pos=excluded.pos,data=excluded.data'), ['UPDATE users SET routines_ok=1 WHERE id=?', [id]]]),
     putRoutine: (id, r) => run('UPDATE routines SET data=? WHERE "user"=? AND id=?', JSON.stringify(r), id, r.id),
     routines: async id => (await all('SELECT data FROM routines WHERE "user"=? ORDER BY pos', id)).map(r => JSON.parse(r.data)), routinesFailed: id => run('UPDATE users SET routines_ok=0 WHERE id=?', id),
-    putTemplates: (id, list) => batch(rows('templates("user",id,type,equipment)', [...new Map(list.map(t => [t.id, [id, t.id, t.type || '', t.equipment || '']])).values()], 'ON CONFLICT("user",id) DO UPDATE SET type=excluded.type,equipment=excluded.equipment')),
-    templates: async id => new Map((await all('SELECT id,type,equipment FROM templates WHERE "user"=?', id)).map(t => [t.id, t])),
+    // La miniatura solo se acepta si es una dirección https normal; '' significa que Hevy no tiene.
+    putTemplates: (id, list) => batch(rows('templates("user",id,type,equipment,thumb)', [...new Map(list.map(t => [t.id, [id, t.id, t.type || '', t.equipment || '', /^https:\/\/[^\s"'<>()\\]{1,500}$/.test(t.thumbnail_url || '') ? t.thumbnail_url : '']])).values()], 'ON CONFLICT("user",id) DO UPDATE SET type=excluded.type,equipment=excluded.equipment,thumb=excluded.thumb')),
+    templates: async id => new Map((await all('SELECT id,type,equipment,thumb FROM templates WHERE "user"=?', id)).map(t => [t.id, t])),
     // Las semanas guardan el objetivo que había entonces, y los premios no se repiten ni se quitan.
     addWeeks: (id, mondays, goal) => batch(rows('weeks("user",monday,goal)', mondays.map(m => [id, m, goal]), 'ON CONFLICT DO NOTHING')), weeks: id => all('SELECT monday,goal,rest FROM weeks WHERE "user"=? ORDER BY monday', id),
     rest: (id, monday) => run('UPDATE weeks SET rest=1-rest WHERE "user"=? AND monday=?', id, monday),
