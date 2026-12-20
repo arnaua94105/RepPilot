@@ -4,7 +4,7 @@ services:
     name: rep-pilot
     runtime: node
     region: frankfurt
-    plan: starter # el plan gratuito no admite disco y perdería los datos
+    plan: 0.5c-512mb # el plan gratuito no admite disco y perdería los datos
     buildCommand: node --test prueba/*.test.js
     startCommand: node servidor.js
     healthCheckPath: /salud
