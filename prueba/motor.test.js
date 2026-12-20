@@ -36,8 +36,10 @@ test('constancia: maximo tres dias por semana', () => {
   a.equal(M.evaluate(P(ws), S, '2026-12-27').steady, 15);
 });
 test('la fecha de corte oculta entrenos futuros', () => a.equal(bench(P([W('2026-11-20', 100), W('2026-12-20', 105)]), '2026-12-13').gain, 0));
-test('cierre: cambian ultimo de Primera y mejor de Segunda', () => a.deepEqual(
-  M.closeSeason([{ id: 'a', division: 1, points: 9 }, { id: 'b', division: 1, points: 2 }, { id: 'c', division: 2, points: 5 }, { id: 'd', division: 2, points: 1 }]), { up: 'c', down: 'b' }));
+test('cierre: gana quien mas puntua; sin rivales o sin puntos no hay ganador', () => {
+  a.deepEqual(M.closeSeason([{ id: 'a', points: 2 }, { id: 'b', points: 9 }, { id: 'c', points: 5 }]), { first: 'b' });
+  a.equal(M.closeSeason([{ id: 'a', points: 9 }]), null); a.equal(M.closeSeason([{ id: 'a', points: 0 }, { id: 'b', points: 0 }]), null);
+});
 test('muestra: hay variedad de rangos y la principiante supera a la mas fuerte', () => {
   const r = Object.fromEntries(Datos.people.map(p => [p.id, M.evaluate(p, S, '2026-12-20')]));
   console.log(Object.entries(r).map(([k, v]) => `${k} ${M.RANKS[v.rank]} ${v.level.toFixed(2)} m${v.improve}+c${v.steady} rev:${v.review}`).join('\n'));

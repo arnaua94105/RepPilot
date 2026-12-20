@@ -77,13 +77,13 @@ test('un fallo de claves no borra a nadie', async t => {
   const { f, login, app } = await setup(t), x = await login('alex'); await x.setup(); f.expire(); f.st.badClient = true;
   a.equal((await x('sincronizar', {})).status, 502); a.ok(await app.store.user('uid-alex'));
 });
-test('cierre automatico de temporada y cambio de division', async t => {
+test('cierre automatico de temporada con ganador y una sola clasificacion', async t => {
   const { f, login, tick } = await setup(t); let code, x;
   for (const p of f.list) { const c = await login(p.id); await c.setup(); if (!code) { x = c; code = (await c('liga', { name: 'L', share: true })).d.league.code; } else await c('unirse', { code, share: true }); }
-  const d = (await x('estado')).d; a.deepEqual([1, 2].map(n => d.people.filter(p => p.division === n).length), [3, 3]);
+  const d = (await x('estado')).d; a.equal(d.people.length, f.list.length); a.ok(d.people.every(p => !('division' in p)));
   tick(28); const [r, s] = (await Promise.all([x('estado'), x('estado')])).map(v => v.d);
-  a.ok(r.league.last, 'hay resultado'); a.equal(r.league.ends, addDays(d.league.ends, 28));
-  a.equal(r.people.find(p => p.name === r.league.last.up).division, 1); a.equal(r.people.find(p => p.name === r.league.last.down).division, 2); a.deepEqual(s.league, r.league);
+  a.equal(r.league.ends, addDays(d.league.ends, 28));
+  a.ok(r.league.last === null || f.list.some(p => p.name === r.league.last.first), 'sin puntos no hay ganador; si lo hay, es de la liga'); a.deepEqual(s.league, r.league);
 });
 test('seguridad: origen, sesion, estado OAuth, archivos y borrado', async t => {
   const { login, base, app } = await setup(t), x = await login('alex'); await x.setup();

@@ -93,10 +93,7 @@ module.exports = function almacen(db, keyHex) {
     endSession: async t => { if (t) await run('DELETE FROM sessions WHERE hash=?', hash(t)); },
     league: c => one('SELECT * FROM leagues WHERE code=?', c), members: c => all('SELECT * FROM users WHERE league=? ORDER BY share_at,id', c),
     createLeague: l => run('INSERT INTO leagues(code,name,start,tz) VALUES(?,?,?,?)', l.code, l.name, l.start, l.tz),
-    join: (id, code) => {
-      const n = d => `(SELECT count(*) FROM users u WHERE u.league=? AND u.division=${d} AND u.id<>?)`;
-      return batch([[`UPDATE users SET league=?,division=CASE WHEN ${n(1)}<3 OR ${n(1)}<=${n(2)} THEN 1 ELSE 2 END,share_at=? WHERE id=?`, [code, code, id, code, id, code, id, new Date().toISOString(), id]], dropEmpty]);
-    },
+    join: (id, code) => batch([['UPDATE users SET league=?,division=1,share_at=? WHERE id=?', [code, new Date().toISOString(), id]], dropEmpty]),
     leave: id => batch([['UPDATE users SET league=NULL,division=NULL,share_at=NULL WHERE id=?', [id]], dropEmpty]),
     // Solo avanza si nadie ha cerrado ya esa temporada.
     nextSeason: (code, from, to, swap, last) => {

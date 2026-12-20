@@ -73,11 +73,10 @@
     const steady = sessions * RULES.pointsPerSession;
     return { lifts, level: lv, rank: lv === null ? null : Math.floor(lv), improve, steady, sessions, points: improve + steady, review: lifts.filter(l => l.review).map(l => l.lift) };
   }
-  // El último de Primera y el mejor de Segunda cambian de división.
+  // Gana la temporada quien más puntos suma, si hay al menos dos personas y alguien ha puntuado.
   function closeSeason(rows) {
-    const d = n => rows.filter(r => r.division === n).sort((a, b) => b.points - a.points);
-    const down = d(1).at(-1), up = d(2)[0];
-    return down && up ? { up: up.id, down: down.id } : null;
+    const best = [...rows].sort((a, b) => b.points - a.points)[0];
+    return rows.length > 1 && best.points > 0 ? { first: best.id } : null;
   }
   globalThis.Motor = { RANKS, LIFTS, TABLES, RULES, msg, addDays, e1rm, credible, level, evaluate, closeSeason };
 }

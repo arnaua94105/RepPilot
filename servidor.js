@@ -109,9 +109,9 @@ function create(cfg, now = () => new Date()) {
     let l = await store.league(code); if (!due(l)) return l;
     await each(await store.members(code), 5, m => sync(m.id).catch(() => {}));
     while (due(l = await store.league(code))) {
-      const end = addDays(l.start, RULES.days - 1), list = await Promise.all((await store.members(code)).map(async m => ({ id: m.id, name: m.name, division: m.division, points: result(m, await store.workouts(m.id), l.start, end).points })));
-      const swap = closeSeason(list), name = id => list.find(r => r.id === id).name;
-      await store.nextSeason(code, l.start, addDays(l.start, RULES.days), swap, swap && { up: name(swap.up), down: name(swap.down) });
+      const end = addDays(l.start, RULES.days - 1), list = await Promise.all((await store.members(code)).map(async m => ({ id: m.id, name: m.name, points: result(m, await store.workouts(m.id), l.start, end).points })));
+      const win = closeSeason(list);
+      await store.nextSeason(code, l.start, addDays(l.start, RULES.days), null, win && { first: list.find(r => r.id === win.first).name });
     }
     return l;
   }
@@ -134,7 +134,7 @@ function create(cfg, now = () => new Date()) {
     if (!l) return out;
     const lday = today(l.tz), week = Math.min(4, Math.max(1, Math.floor(daysBetween(l.start, lday) / 7) + 1));
     const people = await Promise.all((await store.members(l.code)).map(async (u, i) => { const [list, xp] = await Promise.all([u.id === id ? workouts : store.workouts(u.id), store.totalXp(u.id)]); return {
-      id: 'p' + i, me: u.id === id, name: u.name, division: u.division, badge: rankOf(xp).i,
+      id: 'p' + i, me: u.id === id, name: u.name, badge: rankOf(xp).i,
       weeks: Array.from({ length: week }, (_, w) => publicResult(result(u, list, l.start, w + 1 === week ? lday : addDays(l.start, w * 7 + 6)))),
     }; }));
     return { ...out, people, league: { week, code: l.code, name: l.name, ends: addDays(l.start, RULES.days - 1), last: JSON.parse(l.last || 'null'), link: `${cfg.baseUrl}/unirse/${l.code}` } };
