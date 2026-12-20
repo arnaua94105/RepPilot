@@ -1,13 +1,23 @@
 const test = require('node:test'), a = require('node:assert/strict'), { once } = require('node:events');
-const { create } = require('../servidor.js'), falso = require('./hevy-falso.js'), { addDays } = Motor;
+const { serve, create } = require('../servidor.js'), falso = require('./hevy-falso.js'), { addDays } = Motor;
 
+// Con MOTOR=postgres, las mismas pruebas usan Postgres de verdad (PGlite) en vez de SQLite.
+async function base_datos(t) {
+  if (process.env.MOTOR !== 'postgres') return ':memory:';
+  const { PGlite } = require('@electric-sql/pglite'), db = new PGlite(); await db.exec(require('node:fs').readFileSync(require('node:path').join(__dirname, '../netlify/database/migrations/0001_inicio.sql'), 'utf8'));
+  t.after(() => db.close());
+  // PGlite tiene una sola conexión: se reparte por turnos, como haría un grupo de conexiones de tamaño 1.
+  let tail = Promise.resolve(); const turn = () => { let free; const prev = tail; tail = new Promise(r => { free = r; }); return prev.then(() => free); };
+  const connect = async () => { const free = await turn(); return { query: (q, a) => db.query(q, a), release: free }; };
+  return { connect, end: async () => {}, query: async (q, a) => { const c = await connect(); try { return await c.query(q, a); } finally { c.release(); } } };
+}
 async function setup(t) {
   let clock = new Date(); const f = falso(); f.server.listen(0, '127.0.0.1'); await once(f.server, 'listening');
   const hv = 'http://127.0.0.1:' + f.server.address().port;
-  const cfg = { baseUrl: '', clientId: 'id', clientSecret: 'secreto', key: 'ab'.repeat(32), db: ':memory:', contact: 'x', hevyWeb: hv, hevyApi: hv };
+  const cfg = { baseUrl: '', clientId: 'id', clientSecret: 'secreto', key: 'ab'.repeat(32), db: await base_datos(t), contact: 'x', hevyWeb: hv, hevyApi: hv };
   // La dirección pública tiene que conocerse antes de crear la app: reserva un puerto libre.
   const probe = require('node:net').createServer().listen(0, '127.0.0.1'); await once(probe, 'listening'); const port = probe.address().port; probe.close(); await once(probe, 'close');
-  const base = cfg.baseUrl = 'http://127.0.0.1:' + port, app = create(cfg, () => clock);
+  const base = cfg.baseUrl = 'http://127.0.0.1:' + port, app = serve(cfg, () => clock);
   app.server.listen(port, '127.0.0.1'); await once(app.server, 'listening');
   t.after(() => { app.close(); f.server.closeAllConnections(); f.server.close(); });
   const login = async (id, inv = '') => {
@@ -18,16 +28,16 @@ async function setup(t) {
     const p = f.list.find(p => p.id === id);
     return Object.assign(call, { to: c.headers.get('location'), setup: () => call('perfil', { bodyweight: p.bodyweight, table: p.table, tz: 'Europe/Madrid', goal: 3, consent: true }) });
   };
-  return { f, app, base, login, tick: d => { clock = new Date(+clock + d * 864e5); } };
+  return { f, app, cfg, base, login, tick: d => { clock = new Date(+clock + d * 864e5); } };
 }
 const squat = r => r.d.strength.find(x => x.lift === 'squat').best.e1, bench = r => r.d.plan.routines[0].recs[0];
-const until = async f => { for (let i = 0; i < 200; i++) { if (f()) return; await new Promise(r => setTimeout(r, 10)); } throw Error('no llegó'); };
+const until = async f => { for (let i = 0; i < 300; i++) { if (await f()) return; await new Promise(r => setTimeout(r, 10)); } throw Error('no llegó'); };
 
 test('acceso, perfil y rango desde Hevy', async t => {
   const { login, app } = await setup(t), x = await login('alex');
   a.equal((await x('estado')).d.me.ready, false);
   a.equal((await x('perfil', { bodyweight: 78, table: 'hombre' })).status, 400, 'sin consentimiento');
-  a.equal(app.store.workouts('uid-alex').length, 0, 'no lee nada antes del permiso');
+  a.equal((await app.store.workouts('uid-alex')).length, 0, 'no lee nada antes del permiso');
   const r = await x.setup(); a.equal(r.status, 200); a.equal(r.d.strength.filter(x => x.lift).length, 5); a.ok(squat(r) > 100); a.ok(r.d.rank.xp > 1000); a.equal(r.d.people, undefined);
 });
 test('liga: dos personas, sin filtrar datos privados', async t => {
@@ -46,25 +56,25 @@ test('aviso de entreno nuevo: exige firma, actualiza y respeta borrados', async 
   f.people.alex.push({ id: 'nuevo', start_time: now, updated_at: now, exercises: [{ exercise_template_id: f.ids.squat, sets: [{ type: 'normal', weight_kg: 125, reps: 5 }] }] });
   const raw = JSON.stringify({ type: 'workout.created', workoutId: 'nuevo', userId: 'uid-alex' }), post = s => fetch(base + '/hevy-webhook', { method: 'POST', body: raw, headers: { 'hevy-signature': s } });
   a.equal((await post('sha256=00')).status, 401); a.equal((await post(f.sign(raw))).status, 200); a.equal((await post(f.sign(raw))).status, 200);
-  await until(() => app.store.workouts('uid-alex').some(w => w.id === 'nuevo'));
+  await until(async () => (await app.store.workouts('uid-alex')).some(w => w.id === 'nuevo'));
   a.ok(squat(await x('estado')) > before);
   f.deleted.alex = ['nuevo']; f.people.alex.pop(); await x('sincronizar', {}); a.equal(squat(await x('estado')), before);
 });
 test('token caducado: una sola renovacion aunque haya peticiones a la vez', async t => {
   const { f, login, app } = await setup(t), x = await login('alex'); await x.setup(); f.expire();
   const id = f.people.alex[0].id, raw = JSON.stringify({ type: 'workout.created', workoutId: id, userId: 'uid-alex' });
-  app.store.dropWorkout('uid-alex', id);
-  const old = app.store.tokens('uid-alex'); app.store.saveTokens('uid-alex', { ...old, expires: 0 });
+  await app.store.dropWorkout('uid-alex', id);
+  const old = await app.store.tokens('uid-alex'); await app.store.saveTokens('uid-alex', { ...old, expires: 0 });
   const r = await Promise.all([x('sincronizar', {}), fetch(app.server && `http://127.0.0.1:${app.server.address().port}/hevy-webhook`, { method: 'POST', body: raw, headers: { 'hevy-signature': f.sign(raw) } })]);
-  a.equal(r[0].status, 200); await until(() => app.store.workouts('uid-alex').some(w => w.id === id)); a.equal(f.st.refreshes, 1);
+  a.equal(r[0].status, 200); await until(async () => (await app.store.workouts('uid-alex')).some(w => w.id === id)); a.equal(f.st.refreshes, 1);
 });
 test('desconectar en Hevy borra los datos', async t => {
   const { f, login, app } = await setup(t), x = await login('alex'); await x.setup(); f.st.revoked.add('alex');
-  a.equal((await x('sincronizar', {})).status, 401); a.equal(app.store.user('uid-alex'), undefined); a.equal(app.store.workouts('uid-alex').length, 0);
+  a.equal((await x('sincronizar', {})).status, 401); a.equal(await app.store.user('uid-alex'), undefined); a.equal((await app.store.workouts('uid-alex')).length, 0);
 });
 test('un fallo de claves no borra a nadie', async t => {
   const { f, login, app } = await setup(t), x = await login('alex'); await x.setup(); f.expire(); f.st.badClient = true;
-  a.equal((await x('sincronizar', {})).status, 502); a.ok(app.store.user('uid-alex'));
+  a.equal((await x('sincronizar', {})).status, 502); a.ok(await app.store.user('uid-alex'));
 });
 test('cierre automatico de temporada y cambio de division', async t => {
   const { f, login, tick } = await setup(t); let code, x;
@@ -80,7 +90,7 @@ test('seguridad: origen, sesion, estado OAuth, archivos y borrado', async t => {
   a.match((await fetch(base + '/oauth/callback?code=c-alex&state=otro', { redirect: 'manual', headers: { cookie: 'acceso=bueno.' } })).headers.get('location'), /error=sesion/);
   for (const f of ['/.env', '/liga.db', '/servidor.js', '/ejemplo.js', '/insignias/../.env', '/package.json', '/render.yaml', '/insignias/x-640.webp', '/../.env', '/constructor']) a.equal((await fetch(base + f)).status, 404, f);
   for (const f of ['/', '/demo', '/privacidad', '/app.js', '/estilo.css', '/movimiento.js', '/suelo.svg', '/idioma.js', '/compartir.js', '/privacy', '/salud', '/portada.jpg', '/insignias/coach-640.webp', '/insignias/iron-128.webp', '/api/demo']) a.equal((await fetch(base + f)).status, 200, f);
-  a.equal((await x('borrar', {})).status, 200); a.equal(app.store.user('uid-alex'), undefined); a.equal((await x('estado')).status, 401);
+  a.equal((await x('borrar', {})).status, 200); a.equal(await app.store.user('uid-alex'), undefined); a.equal((await x('estado')).status, 401);
 });
 
 test('recomendacion: solo cambia la rutina al confirmar, y respeta todo lo demas', async t => {
@@ -128,10 +138,36 @@ test('demo: perfil de prueba e idioma sin guardar nada', async t => {
   a.equal((await ask({ profile: { bodyweight: 5 } })).status, 400); a.equal((await ask({}, 'https://malo.example')).status, 403); a.equal(f.st.paths.length, 0);
 });
 test('configuracion para publicar', () => {
-  const { config } = require('../servidor.js'), e = { RENDER_EXTERNAL_URL: 'https://x.example', HEVY_CLIENT_ID: 'a', HEVY_CLIENT_SECRET: 'b', CONTACTO: 'c', CLAVE_DATOS: 'x'.repeat(44) };
+  const { config } = require('../servidor.js'), e = { URL_PUBLICA: 'https://x.example', HEVY_CLIENT_ID: 'a', HEVY_CLIENT_SECRET: 'b', CONTACTO: 'c', CLAVE_DATOS: 'x'.repeat(44) };
   const c = config(e); a.match(c.key, /^[0-9a-f]{64}$/); a.equal(c.baseUrl, 'https://x.example'); a.equal(config(e).key, c.key); a.equal(config({ ...e, CLAVE_DATOS: 'ab'.repeat(32) }).key, 'ab'.repeat(32));
-  a.throws(() => config({ ...e, CLAVE_DATOS: 'corta' }), /CLAVE_DATOS/); a.throws(() => config({ ...e, RENDER_EXTERNAL_URL: 'http://x.example' }), /https/);
+  a.throws(() => config({ ...e, CLAVE_DATOS: 'corta' }), /CLAVE_DATOS/); a.throws(() => config({ ...e, URL_PUBLICA: 'http://x.example' }), /https/);
+  const { CLAVE_DATOS, ...sin } = e; a.match(config(sin).key, /^[0-9a-f]{64}$/); a.notEqual(config(sin).key, config({ ...sin, HEVY_CLIENT_SECRET: 'otro' }).key);
+  a.equal(config({ ...e, CLAVE_DATOS: 'corta' }, true).ready, false); a.equal(config({ URL: 'https://n.example' }, true).ready, false); a.throws(() => config({ URL: 'https://n.example' }), /HEVY_CLIENT_ID/); a.equal(config({ ...e, URL_PUBLICA: '', URL: 'https://n.example/' }, true).baseUrl, 'https://n.example');
 });
+test('sin datos de Hevy: la demo funciona y la entrada avisa, sin tocar la base de datos', async () => {
+  const { config } = require('../servidor.js'), pool = { query: () => { throw Error('base de datos'); }, connect: () => { throw Error('base de datos'); }, end: async () => {} }, app = create({ ...config({ URL: 'https://n.example' }, true), db: pool });
+  const ask = (method, url, b = '{}') => app.handle({ method, url, headers: { origin: 'https://n.example', 'content-type': 'application/json' }, body: async () => Buffer.from(b), later: () => {} });
+  a.equal((await ask('GET', '/entrar')).headers.location, '/?error=pendiente'); a.equal((await ask('POST', '/hevy-webhook')).status, 401); a.equal((await ask('GET', '/api/estado')).status, 401);
+  const d = await ask('POST', '/api/demo'); a.equal(d.status, 200); a.equal(JSON.parse(d.body).people.length, 6); app.close();
+});
+test('dos copias de la app a la vez: una sola renovacion y nadie pierde su cuenta', async t => {
+  const { f, login, app, cfg } = await setup(t), x = await login('alex'); await x.setup(); f.expire();
+  // Las dos comparten los datos, como dos copias de una función.
+  const twin = require('../hevy.js')(cfg, app.store), mine = require('../hevy.js')(cfg, app.store);
+  await Promise.all([twin, mine, twin].map(h => h.events('uid-alex', '2000-01-01T00:00:00Z'))); a.equal(f.st.refreshes, 1); a.ok(await app.store.user('uid-alex'));
+  a.ok(await app.store.lock('k', 50)); a.equal(await app.store.lock('k', 50), null); await new Promise(r => setTimeout(r, 70)); const l = await app.store.lock('k', 5000); a.ok(l, 'un candado olvidado caduca'); await app.store.unlock('k', 'otro'); a.equal(await app.store.lock('k', 50), null); await app.store.unlock('k', l); a.ok(await app.store.lock('k', 50));
+});
+test('repaso diario: pone al dia a los atrasados y borra a quien se desconecto', async t => {
+  const { f, login, app, tick } = await setup(t); for (const id of ['alex', 'marta']) await (await login(id)).setup();
+  f.deleted.alex = [f.people.alex.at(-1).id]; f.people.alex.pop(); const n = (await app.store.workouts('uid-alex')).length; await app.sweep(); a.equal((await app.store.workouts('uid-alex')).length, n, 'aun no toca');
+  f.st.revoked.add('marta'); tick(1); await app.sweep(); a.equal((await app.store.workouts('uid-alex')).length, n - 1); a.equal(await app.store.user('uid-marta'), undefined);
+});
+test('historial largo: muchas paginas, sin perder ni repetir entrenos', async t => {
+  const { f, login, app } = await setup(t), w = f.people.alex[0], day = Date.now() - 864e5 * 200; f.people.alex.length = 0;
+  for (let i = 0; i < 437; i++) { const at = new Date(day + i * 36e5).toISOString(); f.people.alex.push({ ...w, id: 'w' + i, start_time: at, updated_at: at }); }
+  await (await login('alex')).setup(); const l = await app.store.workouts('uid-alex'); a.equal(l.length, 437); a.equal(new Set(l.map(w => w.id)).size, 437);
+});
+test('la migracion de Netlify es el mismo esquema que usa la app', () => a.equal(require('node:fs').readFileSync(require('node:path').join(__dirname, '../netlify/database/migrations/0001_inicio.sql'), 'utf8').replace(/\r\n/g, '\n'), require('../almacen.js').SCHEMA));
 test('demo: completa, inventada y sin tocar Hevy', async t => {
   const { f, base } = await setup(t), d = await (await fetch(base + '/api/demo')).json(); a.equal(d.demo, true); a.equal(d.missions.length, 3); a.equal(d.people.length, 6); a.equal(f.st.paths.length, 0);
   a.deepEqual([...new Set(d.plan.routines.flatMap(r => r.recs).map(r => r.action))].sort(), ['down', 'none', 'reps', 'up']);

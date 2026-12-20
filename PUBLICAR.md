@@ -1,51 +1,33 @@
 # Publicar REP PILOT, paso a paso
 
-Los pasos 1 a 3 crean la dirección, el 4 la conecta con Hevy y el 6 envía la app al concurso.
+El código está en https://github.com/arnaua94105/RepPilot y la web se publica en Netlify.
 
-## 1. Sube el código a GitHub
+## 1. Crea la web en Netlify
 
-1. Crea en GitHub un repositorio vacío llamado `rep-pilot`.
-2. En la web de GitHub, en Settings > Emails, activa la opción de mantener tu correo privado y copia la dirección `noreply` que te da. Así tu correo no queda público en cada cambio.
-3. Abre una terminal en la carpeta del proyecto y ejecuta, con tus datos:
+1. Entra en https://app.netlify.com con tu cuenta de GitHub y elige el plan Free.
+2. Elige Add new project > Import an existing project > GitHub y selecciona `RepPilot`.
+3. No cambies nada de la configuración: Netlify lee `netlify.toml`. Publica.
 
-```
-git init -b main
-git config user.name "Arnau Garcia Lluch"
-git config user.email "TU-DIRECCION-NOREPLY"
-git add .
-git status
-```
+La base de datos se crea sola al publicar. Si no aparece, créala en Data & Storage > Database y vuelve a publicar.
 
-Comprueba que en la lista **no** aparecen `.env`, `insignias-hevy` ni `prototipo`. Después:
+## 2. Apunta tu dirección
 
-```
-git commit -m "REP PILOT"
-git remote add origin https://github.com/TU-USUARIO/rep-pilot.git
-git push -u origin main
-```
+Será parecida a `https://nombre.netlify.app`. Si quieres otro nombre, cámbialo ahora, antes de conectar Hevy. Abre `/demo` y `/privacy` para ver que funciona. Hasta terminar el paso 3, «Entrar con Hevy» avisa de que aún no está activo.
 
-## 2. Crea el alojamiento
-
-1. Entra en https://render.com y conecta tu cuenta de GitHub.
-2. Elige New > Blueprint y selecciona el repositorio. Render leerá `render.yaml`.
-3. Te pedirá tres valores. En `CONTACTO` pon un correo que no te importe hacer público: sale en la página de privacidad. En `HEVY_CLIENT_ID` y `HEVY_CLIENT_SECRET` escribe `pendiente` por ahora.
-4. Revisa el precio antes de aceptar. El plan de pago hace falta porque el gratuito no guarda la base de datos.
-
-## 3. Apunta tu dirección
-
-Será parecida a `https://rep-pilot.onrender.com`. Abre `/demo` y `/privacy` para ver que funciona.
-
-Si usas un dominio propio, añade la variable `URL_PUBLICA` con esa dirección, empezando por `https://`.
-
-## 4. Conecta Hevy
+## 3. Conecta Hevy
 
 1. En https://developers.hevy.com/apps crea una app:
    - Permisos: `read-workout`, `modify-routine` y `read-exercise`.
    - Redirect URL: `TU-DIRECCION/oauth/callback`
    - Webhook: `TU-DIRECCION/hevy-webhook`
-2. Copia el ID y el secreto en Render, en Environment. No los pongas en el código, en GitHub ni en el formulario.
+2. En Netlify, en Project configuration > Environment variables, añade tres variables:
+   - `HEVY_CLIENT_ID` y `HEVY_CLIENT_SECRET`: los que te da Hevy. Marca el secreto como secreto.
+   - `CONTACTO`: un correo que no te importe hacer público, porque sale en la página de privacidad.
+3. En Deploys, elige Trigger deploy. Sin volver a publicar, las variables no se aplican.
 
-## 5. Pruébala con tu cuenta
+No pongas el secreto en el código, en GitHub ni en el formulario.
+
+## 4. Pruébala con tu cuenta
 
 Es lo único que no se ha podido probar sin tus claves, así que no te lo saltes.
 
@@ -56,7 +38,7 @@ Es lo único que no se ha podido probar sin tus claves, así que no te lo saltes
 5. Ábrela en un móvil de verdad y prueba a compartir el rango.
 6. Borra tus datos y vuelve a entrar.
 
-## 6. Envíala
+## 5. Envíala
 
 1. Pide la revisión a Hevy en cuanto funcione. Sin ella solo entran 10 cuentas. El texto está en `CONCURSO.md`.
 2. Rellena el formulario de https://developers.hevy.com/labs con los textos y las tres capturas.
@@ -64,8 +46,17 @@ Es lo único que no se ha podido probar sin tus claves, así que no te lo saltes
 
 El premio Community Choice cuenta las cuentas conectadas hasta el 19 de enero a las 23:59 PST, así que la aprobación de Hevy es lo que más urge.
 
+## Vigila los créditos
+
+El plan gratuito da 300 créditos al mes. Si se acaban, la web se para hasta el mes siguiente.
+
+- Publicar gasta 15 créditos, y cada cambio que se sube a GitHub publica solo. Junta los cambios.
+- Una visita suelta de alguien conectado gasta alrededor de 1 crédito. La demo no usa la base de datos y gasta mucho menos.
+- Míralos en Netlify, en Usage & billing. Si bajan mucho en enero, pasa al plan Personal (9 $ al mes, 1.000 créditos).
+
 ## Después de publicar
 
-- No cambies `CLAVE_DATOS`: todo el mundo tendría que volver a conectarse.
-- Cada vez que subas cambios a GitHub, Render pasa las pruebas y publica la versión nueva si van bien.
-- Las insignias con el logo de Hevy están en `insignias-hevy` y no se suben. Para usarlas necesitas el permiso escrito de Hevy; entonces quita esa carpeta de `.gitignore` y añade `INSIGNIAS=hevy`.
+- Si cambias el secreto de Hevy, todo el mundo tendrá que volver a conectarse.
+- Si las pruebas fallan, Netlify no publica y se queda la versión anterior.
+- No edites `netlify/database/migrations/0001_inicio.sql` después de publicar. Los cambios van en un archivo nuevo.
+- Las insignias con el logo de Hevy están en `insignias-hevy` y no se suben. Para usarlas necesitas el permiso escrito de Hevy.

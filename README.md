@@ -49,14 +49,15 @@ The rep range comes from your routine. If it sets none, the app uses 8 to 12 and
 
 Open `/demo` on the live site. No account needed: save, undo and change settings with made-up data.
 
-To run it on your computer you only need Node 26. There is nothing to install:
+To run it on your computer you need Node 24 or later:
 
 ```
+npm install
 node prueba/local.js              # full app with a simulated Hevy, http://localhost:4173
-node --test prueba/*.test.js      # tests
+npm test                          # tests, on SQLite and on Postgres
 ```
 
-With a real Hevy account: create an OAuth app at https://developers.hevy.com/apps with `read-workout`, `modify-routine` and `read-exercise`, copy `.env.ejemplo` to `.env`, fill it in, and run `node servidor.js`. `render.yaml` has the hosting setup, and `PUBLICAR.md` explains it in Spanish.
+With a real Hevy account: create an OAuth app at https://developers.hevy.com/apps with `read-workout`, `modify-routine` and `read-exercise`, copy `.env.ejemplo` to `.env`, fill it in, and run `node servidor.js`. The live site runs on Netlify: `netlify.toml` has the setup, and `PUBLICAR.md` explains it in Spanish.
 
 ## Privacy and security
 
@@ -69,7 +70,8 @@ With a real Hevy account: create an OAuth app at https://developers.hevy.com/app
 
 - `piloto.js`: recommendations, self-check and strength.
 - `rangos.js`: XP, ranks and missions. `motor.js`: estimated max, levels and league points.
-- `hevy.js`, `almacen.js`, `servidor.js`: Hevy API, SQLite database and routes.
+- `hevy.js`, `almacen.js`, `servidor.js`: Hevy API, database (Postgres on Netlify, SQLite locally and for the demo) and routes.
+- `netlify/`: functions, daily check and database schema. `construir.js` builds the public folder.
 - `app.html`, `app.js`, `estilo.css`, `movimiento.js`: interface and motion. `idioma.js`: English. `compartir.js`: share image.
 - `ejemplo.js`: demo data. `prueba/`: tests and the simulated Hevy.
 

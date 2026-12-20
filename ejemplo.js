@@ -47,14 +47,14 @@ function build(id, name, table, bodyweight, program, offsets, weeks, day, skipWe
 const templates = Object.values(EX).map(([id, title, type, equipment]) => ({ id, title, type, equipment, is_custom: false }));
 const people = day => [build('alex', 'Álex', 'hombre', 78, ALEX, [0, 2, 4], 26, day, [-17, -9]), ...AMIGOS.map((a, i) => build(a[0], a[1], a[2], a[3], amigo(a), i % 2 ? [1, 3] : [0, 2, 4], 14, day))];
 
-function seed(store, day, lang = 'es') {
+async function seed(store, day, lang = 'es') {
   const tr = lang === 'en' ? s => EN[s] || s : s => s, over = l => l.map(w => ({ ...w, title: tr(w.title), exercises: w.exercises.map(x => ({ ...x, title: tr(x.title) })) }));
-  const start = addDays(monday(day), -14); store.createLeague({ code: 'GARAJE24', name: tr('Los del garaje'), start, tz: 'Europe/Madrid' });
+  const start = addDays(monday(day), -14); await store.createLeague({ code: 'GARAJE24', name: tr('Los del garaje'), start, tz: 'Europe/Madrid' });
   for (const p of people(day)) {
-    store.connect({ user_id: p.id, username: tr(p.name), access: '', refresh: '', expires: 0 });
-    store.profile(p.id, { bodyweight: p.bodyweight, table: p.table, tz: 'Europe/Madrid', goal: 3, unit: 'kg', since: start });
-    for (const w of over(p.workouts)) store.putWorkout(p.id, reduce(w, 'Europe/Madrid'));
-    store.putTemplates(p.id, templates); store.putRoutines(p.id, over(p.routines)); store.synced(p.id, day + 'T09:00:00Z'); store.join(p.id, 'GARAJE24');
+    await store.connect({ user_id: p.id, username: tr(p.name), access: '', refresh: '', expires: 0 });
+    await store.profile(p.id, { bodyweight: p.bodyweight, table: p.table, tz: 'Europe/Madrid', goal: 3, unit: 'kg', since: start });
+    await store.putWorkouts(p.id, over(p.workouts).map(w => reduce(w, 'Europe/Madrid')));
+    await store.putTemplates(p.id, templates); await store.putRoutines(p.id, over(p.routines)); await store.synced(p.id, day + 'T09:00:00Z'); await store.join(p.id, 'GARAJE24');
   }
 }
 module.exports = { people, templates, seed };

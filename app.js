@@ -3,7 +3,7 @@
 const $ = i => document.getElementById(i), { LIFTS, RANKS: LEVELS } = Motor, { RANKS, XP, LABEL } = Rangos, { t, tr } = Idioma;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
 const DEMO = location.pathname === '/demo', q = new URLSearchParams(location.search), invite = (q.get('unirse') || '').replace(/[^A-Z0-9]/gi, '').slice(0, 8).toUpperCase(), problem = q.get('error');
-const ERRORS = { sesion: 'El acceso ha caducado. Vuelve a intentarlo.', rechazado: 'No has dado permiso en Hevy, así que no se ha conectado nada.', hevy: 'Hevy no ha completado la conexión. Vuelve a intentarlo.' };
+const ERRORS = { pendiente: 'La conexión con Hevy aún no está activa. Mientras tanto, prueba la demo.', sesion: 'El acceso ha caducado. Vuelve a intentarlo.', rechazado: 'No has dado permiso en Hevy, así que no se ha conectado nada.', hevy: 'Hevy no ha completado la conexión. Vuelve a intentarlo.' };
 const LB = 0.45359237, lb = () => D?.me.unit === 'lb', nf = (v, d = 1) => v.toLocaleString(Idioma.loc, { maximumFractionDigits: d }), plain = (v, d) => v.toLocaleString(Idioma.loc, { maximumFractionDigits: d, useGrouping: false }), unit = () => lb() ? 'lb' : 'kg';
 const val = kg => lb() ? Math.round(kg / LB * 2) / 2 : kg, toKg = v => lb() ? v * LB : v, kg = (v, d) => `${nf(val(v), d)}\u00a0${unit()}`, number = s => s.trim() ? Number(s.trim().replace(',', '.')) : NaN;
 const day = (d, o = { day: 'numeric', month: 'long' }) => new Date(d + 'T12:00:00').toLocaleDateString(Idioma.loc, o), xp = n => nf(n, 0) + '\u00a0XP', many = (n, a, b) => `${nf(n, 0)} ${tr(n === 1 ? a : b)}`, pause = ms => new Promise(r => setTimeout(r, ms));

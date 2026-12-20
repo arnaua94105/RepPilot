@@ -27,7 +27,7 @@ function routineBody(r) {
 }
 
 module.exports = function hevy(cfg, store) {
-  const refreshing = new Map(), redirect_uri = cfg.baseUrl + '/oauth/callback';
+  const redirect_uri = cfg.baseUrl + '/oauth/callback';
   const call = (url, o = {}) => fetch(url, { ...o, signal: AbortSignal.timeout(15000) }).catch(() => { throw new HevyError('No se puede conectar con Hevy.', 502); });
 
   async function token(params) {
@@ -37,20 +37,29 @@ module.exports = function hevy(cfg, store) {
     if (!r.ok || !d.access_token || !d.refresh_token) throw new HevyError('Hevy no ha aceptado la conexión.', 502, d.error === 'invalid_grant');
     return { access: d.access_token, refresh: d.refresh_token, expires: Date.now() + d.expires_in * 1000, user_id: d.user_id, username: d.username };
   }
-  // Cada token de renovación sirve una vez: una sola renovación simultánea por persona, y se guarda antes de usarla.
-  function refresh(id) {
-    if (!refreshing.has(id)) refreshing.set(id, (async () => {
-      const t = await token({ grant_type: 'refresh_token', refresh_token: store.tokens(id).refresh });
-      store.saveTokens(id, t); return t.access;
-    })().finally(() => refreshing.delete(id)));
-    return refreshing.get(id);
+  // Cada token de renovación sirve una vez: una sola renovación a la vez por persona, aunque haya varias copias de la app.
+  async function refresh(id, used) {
+    const key = 'token:' + id, end = Date.now() + 25000; let lock;
+    while (!(lock = await store.lock(key, 20000))) { if (Date.now() > end) throw new HevyError('No se puede conectar con Hevy.', 502); await new Promise(r => setTimeout(r, 150)); }
+    try {
+      const t = await store.tokens(id); if (!t) throw new HevyError('Cuenta desconectada.', 401);
+      if (t.refresh !== used.refresh) return t.access; // otra copia ya la ha renovado
+      try { const n = await token({ grant_type: 'refresh_token', refresh_token: t.refresh }); await store.saveTokens(id, n); return n.access; }
+      catch (e) { const n = e.revoked && await store.tokens(id); if (n && n.refresh !== t.refresh) return n.access; throw e; } // la persona ha vuelto a entrar mientras tanto
+    } finally { await store.unlock(key, lock).catch(() => {}); }
+  }
+  // Pide la primera página y después las demás de cuatro en cuatro, en orden.
+  async function pages(ask) {
+    const first = await ask(1), all = [first];
+    for (let p = 2; p <= first.page_count; p += 4) all.push(...await Promise.all(Array.from({ length: Math.min(4, first.page_count - p + 1) }, (_, i) => ask(p + i))));
+    return all;
   }
   async function get(id, path, o = {}) {
-    const t = store.tokens(id);
+    const t = await store.tokens(id);
     if (!t) throw new HevyError('Cuenta desconectada.', 401);
     const ask = a => call(cfg.hevyApi + path, { ...o, headers: { Authorization: 'Bearer ' + a, ...o.headers } });
-    let r = await ask(refreshing.has(id) || t.expires < Date.now() + 60000 ? await refresh(id) : t.access);
-    if (r.status === 401) r = await ask(await refresh(id));
+    let r = await ask(t.expires < Date.now() + 60000 ? await refresh(id, t) : t.access);
+    if (r.status === 401) r = await ask(await refresh(id, t));
     if (r.status === 429) throw new HevyError('Hevy ha recibido demasiadas peticiones. Prueba dentro de 5 minutos.', 503);
     if (!r.ok) throw new HevyError('Hevy no ha respondido bien.', r.status === 404 ? 404 : 502);
     return r.json();
@@ -61,25 +70,14 @@ module.exports = function hevy(cfg, store) {
     workout: (id, workoutId) => get(id, '/v1/workouts/' + encodeURIComponent(workoutId)),
     routine: async (id, rid) => (await get(id, '/v1/routines/' + encodeURIComponent(rid))).routine,
     putRoutine: (id, r) => get(id, '/v1/routines/' + encodeURIComponent(r.id), { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(routineBody(r)) }),
-    async routines(id) {
-      const all = [];
-      for (let page = 1, pages = 1; page <= pages; page++) { const d = await get(id, '/v1/routines?' + new URLSearchParams({ page, pageSize: 10 })); all.push(...d.routines); pages = d.page_count; }
-      return all;
-    },
+    routines: async id => (await pages(page => get(id, '/v1/routines?' + new URLSearchParams({ page, pageSize: 10 })))).flatMap(d => d.routines),
     // Busca solo las fichas que faltan y para en cuanto las tiene.
     async templates(id, wanted) {
       const left = new Set(wanted), found = [];
       for (let page = 1, pages = 1; page <= pages && left.size; page++) { const d = await get(id, '/v1/exercise_templates?' + new URLSearchParams({ page, pageSize: 100 })); for (const t of d.exercise_templates) if (left.delete(t.id)) found.push(t); pages = d.page_count; }
       return [...found, ...[...left].map(id => ({ id, type: '', equipment: '' }))];
     },
-    async events(id, since) {
-      const all = [];
-      for (let page = 1, pages = 1; page <= pages; page++) {
-        const d = await get(id, '/v1/workouts/events?' + new URLSearchParams({ page, pageSize: 10, since }));
-        all.push(...d.events); pages = d.page_count;
-      }
-      return all;
-    },
+    events: async (id, since) => (await pages(page => get(id, '/v1/workouts/events?' + new URLSearchParams({ page, pageSize: 10, since })))).flatMap(d => d.events),
     validSignature(raw, header = '') {
       const want = Buffer.from('sha256=' + createHmac('sha256', cfg.clientSecret).update(raw).digest('hex')), got = Buffer.from(header);
       return got.length === want.length && timingSafeEqual(got, want);
