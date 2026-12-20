@@ -95,7 +95,7 @@ function create(cfg, now = () => new Date()) {
       return { id: r.id, title: r.title, updated: r.updated_at, last: workouts.reduce((m, w) => w.routine === r.id && w.date > m ? w.date : m, '') || null, recs: r.exercises.map(x => {
         const turn = turns[x.exercise_template_id] = (turns[x.exercise_template_id] ?? -1) + 1, f = tpl.get(x.exercise_template_id);
         const rec = Piloto.recommend({ x, turn, routine: r.id, workouts, today: day, unit: u.unit, gear: gearOf(u), type: f?.type, equipment: f?.equipment }), now = x.sets.filter(main).map(s => ({ kg: s.weight_kg ?? null, reps: s.reps ?? null, range: s.rep_range?.end ? [s.rep_range.start, s.rep_range.end] : null }));
-        return { ...rec, t: x.exercise_template_id, now, same: !!rec.sets && rec.sets.every((s, i) => near(s.kg, now[i].kg) && (now[i].range || s.reps === now[i].reps)), skipped: !!rec.last && skips.has(`${r.id}:${x.index}:${rec.last.date}`) };
+        return { ...rec, t: x.exercise_template_id, now, warm: x.sets.filter(s => s.type === 'warmup').length, same: !!rec.sets && rec.sets.every((s, i) => near(s.kg, now[i].kg) && (now[i].range || s.reps === now[i].reps)), skipped: !!rec.last && skips.has(`${r.id}:${x.index}:${rec.last.date}`) };
       }) };
     });
     return { routines, thumbs: Object.fromEntries([...tpl].filter(([, f]) => f.thumb).map(([k, f]) => [k, f.thumb])), kinds: Object.fromEntries([...tpl].map(([k, f]) => [k, [f.equipment || '', f.muscle || '']])), next: Piloto.nextRoutine(list, workouts, day), ok: !!u.routines_ok, check: Piloto.check(list, workouts, { unit: u.unit, gear: gearOf(u), card: t => tpl.get(t) }) };
