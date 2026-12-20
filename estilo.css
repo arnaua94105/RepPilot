@@ -239,3 +239,8 @@ dialog::backdrop{background:#000000c7;opacity:0;transition:opacity .2s ease,over
 .table .p1 output{color:var(--m)}
 @media(prefers-reduced-motion:no-preference){.table .row{animation:rise .4s both var(--out);animation-delay:calc(var(--i) * 45ms)}.table .p1 .medal b{animation:medal .7s .25s both var(--out)}}@keyframes medal{from{transform:scale(.6) rotate(-25deg);opacity:0}}
 @media(max-width:760px){.table .row{grid-template-columns:44px 52px minmax(0,1fr) auto;padding:12px 14px 12px 10px;gap:3px 10px}.table .row img{width:52px;height:52px}.medal{font-size:11px}.medal b{width:36px;height:36px;font-size:17px}.pos{font-size:18px}}
+
+/* Icono propio del ejercicio: material dibujado, color por zona del cuerpo. */
+.thumb.kind{display:grid;place-items:center;padding:0;--k:#9aa6a1;color:var(--k);background:radial-gradient(circle at 30% 20%,color-mix(in srgb,var(--k) 22%,transparent),transparent 70%),color-mix(in srgb,var(--k) 10%,#111816);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--k) 32%,transparent)}
+.thumb.kind svg{width:70%;height:70%;stroke-width:2.2}.pick .thumb.kind svg{width:80%;height:80%;stroke-width:2.6}.thumb.kind.push{--k:#ff8a65}.thumb.kind.pull{--k:#62b8ff}.thumb.kind.legs{--k:#ffd166}.thumb.kind.core{--k:#c7a6ff}
+.nm{display:grid;gap:1px;min-width:0}.nm small{font:600 13px/1.2 Archivo,sans-serif;color:var(--mute);letter-spacing:0}h2 .nm small{font-size:15px}

@@ -174,7 +174,7 @@ test('las migraciones de Netlify son el mismo esquema que usa la app', () => {
 });
 test('miniaturas: solo direcciones https de Hevy, y en las recomendaciones', async t => {
   const { f, login } = await setup(t), d = (await (await login('alex')).setup()).d, th = d.plan.thumbs;
-  a.deepEqual(Object.values(th), ['https://img.example/banca.png']); a.equal(th[f.ids.bench], 'https://img.example/banca.png'); a.equal(bench({ d }).t, f.ids.bench);
+  a.deepEqual(Object.values(th), ['https://img.example/banca.png']); a.deepEqual(d.plan.kinds[f.ids.bench], ['barbell', 'chest']); a.deepEqual(d.plan.kinds[f.ids.row], ['barbell', 'upper_back']); a.equal(th[f.ids.bench], 'https://img.example/banca.png'); a.equal(bench({ d }).t, f.ids.bench);
 });
 test('demo: completa, inventada y sin tocar Hevy', async t => {
   const { f, base } = await setup(t), d = await (await fetch(base + '/api/demo')).json(); a.equal(d.demo, true); a.equal(d.missions.length, 3); a.equal(d.people.length, 6); a.equal(f.st.paths.length, 0);

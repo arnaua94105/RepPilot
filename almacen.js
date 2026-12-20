@@ -16,6 +16,7 @@ CREATE TABLE sessions(hash TEXT PRIMARY KEY, "user" TEXT NOT NULL REFERENCES use
 CREATE TABLE locks(key TEXT PRIMARY KEY, token TEXT NOT NULL, until BIGINT NOT NULL);
 CREATE INDEX users_league ON users(league);
 `, `ALTER TABLE templates ADD COLUMN thumb TEXT;
+`, `ALTER TABLE templates ADD COLUMN muscle TEXT;
 `];
 
 // Cada motor ofrece lo mismo: all (una consulta) y batch (varias, todas o ninguna).
@@ -72,8 +73,8 @@ module.exports = function almacen(db, keyHex) {
     putRoutine: (id, r) => run('UPDATE routines SET data=? WHERE "user"=? AND id=?', JSON.stringify(r), id, r.id),
     routines: async id => (await all('SELECT data FROM routines WHERE "user"=? ORDER BY pos', id)).map(r => JSON.parse(r.data)), routinesFailed: id => run('UPDATE users SET routines_ok=0 WHERE id=?', id),
     // La miniatura solo se acepta si es una dirección https normal; '' significa que Hevy no tiene.
-    putTemplates: (id, list) => batch(rows('templates("user",id,type,equipment,thumb)', [...new Map(list.map(t => [t.id, [id, t.id, t.type || '', t.equipment || '', /^https:\/\/[^\s"'<>()\\]{1,500}$/.test(t.thumbnail_url || '') ? t.thumbnail_url : '']])).values()], 'ON CONFLICT("user",id) DO UPDATE SET type=excluded.type,equipment=excluded.equipment,thumb=excluded.thumb')),
-    templates: async id => new Map((await all('SELECT id,type,equipment,thumb FROM templates WHERE "user"=?', id)).map(t => [t.id, t])),
+    putTemplates: (id, list) => batch(rows('templates("user",id,type,equipment,thumb,muscle)', [...new Map(list.map(t => [t.id, [id, t.id, t.type || '', t.equipment || '', /^https:\/\/[^\s"'<>()\\]{1,500}$/.test(t.thumbnail_url || '') ? t.thumbnail_url : '', String(t.primary_muscle_group || '').slice(0, 40)]])).values()], 'ON CONFLICT("user",id) DO UPDATE SET type=excluded.type,equipment=excluded.equipment,thumb=excluded.thumb,muscle=excluded.muscle')),
+    templates: async id => new Map((await all('SELECT id,type,equipment,thumb,muscle FROM templates WHERE "user"=?', id)).map(t => [t.id, t])),
     // Las semanas guardan el objetivo que había entonces, y los premios no se repiten ni se quitan.
     addWeeks: (id, mondays, goal) => batch(rows('weeks("user",monday,goal)', mondays.map(m => [id, m, goal]), 'ON CONFLICT DO NOTHING')), weeks: id => all('SELECT monday,goal,rest FROM weeks WHERE "user"=? ORDER BY monday', id),
     rest: (id, monday) => run('UPDATE weeks SET rest=1-rest WHERE "user"=? AND monday=?', id, monday),

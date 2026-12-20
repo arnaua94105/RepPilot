@@ -59,7 +59,7 @@ function create(cfg, now = () => new Date()) {
   // Fichas de los ejercicios de las rutinas y del historial: tipo, material y miniatura. Solo pide las que faltan.
   async function readTemplates(id, list) {
     const known = await store.templates(id), used = new Set([...list.flatMap(r => r.exercises.map(x => x.exercise_template_id)), ...(await store.workouts(id)).flatMap(w => w.exercises.map(x => x.t))]);
-    const need = [...used].filter(t => t && known.get(t)?.thumb == null);
+    const need = [...used].filter(t => t && known.get(t)?.muscle == null);
     if (need.length) await store.putTemplates(id, await hevy.templates(id, need).catch(e => { if (e.revoked) throw e; return []; }));
   }
   // Reparte la XP pendiente. Se puede repetir las veces que haga falta: cada premio tiene su clave.
@@ -98,7 +98,7 @@ function create(cfg, now = () => new Date()) {
         return { ...rec, t: x.exercise_template_id, now, same: !!rec.sets && rec.sets.every((s, i) => near(s.kg, now[i].kg) && (now[i].range || s.reps === now[i].reps)), skipped: !!rec.last && skips.has(`${r.id}:${x.index}:${rec.last.date}`) };
       }) };
     });
-    return { routines, thumbs: Object.fromEntries([...tpl].filter(([, f]) => f.thumb).map(([k, f]) => [k, f.thumb])), next: Piloto.nextRoutine(list, workouts, day), ok: !!u.routines_ok, check: Piloto.check(list, workouts, { unit: u.unit, gear: gearOf(u), card: t => tpl.get(t) }) };
+    return { routines, thumbs: Object.fromEntries([...tpl].filter(([, f]) => f.thumb).map(([k, f]) => [k, f.thumb])), kinds: Object.fromEntries([...tpl].map(([k, f]) => [k, [f.equipment || '', f.muscle || '']])), next: Piloto.nextRoutine(list, workouts, day), ok: !!u.routines_ok, check: Piloto.check(list, workouts, { unit: u.unit, gear: gearOf(u), card: t => tpl.get(t) }) };
   }
   const result = (u, workouts, start, until) => evaluate({ bodyweight: u.bodyweight, table: u.tbl, workouts }, start, until);
 

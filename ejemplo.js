@@ -1,10 +1,10 @@
 // Datos inventados para la demo y las pruebas, con la misma forma que devuelve Hevy. Nunca se mezclan con los reales.
 const { addDays } = Motor, { monday } = Rangos, { reduce } = require('./hevy.js');
 const EX = {
-  bench: ['79D0BB3A', 'Press de banca (barra)', 'weight_reps', 'barbell', 2.5], press: ['7B8D84E8', 'Press militar (barra)', 'weight_reps', 'barbell', 2.5],
-  deadlift: ['C6272009', 'Peso muerto (barra)', 'weight_reps', 'barbell', 2.5], row: ['55E6546F', 'Remo con barra', 'weight_reps', 'barbell', 2.5], squat: ['D04AC939', 'Sentadilla (barra)', 'weight_reps', 'barbell', 2.5],
-  incline: ['EJ-INCLI', 'Press inclinado (mancuernas)', 'weight_reps', 'dumbbell', 2], dips: ['EJ-FONDO', 'Fondos en paralelas', 'reps_only', 'none', 0], triceps: ['EJ-TRICE', 'Extensión de tríceps (polea)', 'weight_reps', 'machine', 5],
-  pull: ['EJ-DOMIN', 'Dominadas', 'reps_only', 'none', 0], curl: ['EJ-CURLB', 'Curl de bíceps (mancuernas)', 'weight_reps', 'dumbbell', 2], legpress: ['EJ-PRENS', 'Prensa de piernas', 'weight_reps', 'machine', 5], legcurl: ['EJ-FEMOR', 'Curl femoral (máquina)', 'weight_reps', 'machine', 5], plank: ['EJ-PLANC', 'Plancha', 'duration', 'none', 0],
+  bench: ['79D0BB3A', 'Press de banca (barra)', 'weight_reps', 'barbell', 2.5, 'chest'], press: ['7B8D84E8', 'Press militar (barra)', 'weight_reps', 'barbell', 2.5, 'shoulders'],
+  deadlift: ['C6272009', 'Peso muerto (barra)', 'weight_reps', 'barbell', 2.5, 'lower_back'], row: ['55E6546F', 'Remo con barra', 'weight_reps', 'barbell', 2.5, 'upper_back'], squat: ['D04AC939', 'Sentadilla (barra)', 'weight_reps', 'barbell', 2.5, 'quadriceps'],
+  incline: ['EJ-INCLI', 'Press inclinado (mancuernas)', 'weight_reps', 'dumbbell', 2, 'chest'], dips: ['EJ-FONDO', 'Fondos en paralelas', 'reps_only', 'none', 0, 'triceps'], triceps: ['EJ-TRICE', 'Extensión de tríceps (polea)', 'weight_reps', 'machine', 5, 'triceps'],
+  pull: ['EJ-DOMIN', 'Dominadas', 'reps_only', 'none', 0, 'lats'], curl: ['EJ-CURLB', 'Curl de bíceps (mancuernas)', 'weight_reps', 'dumbbell', 2, 'biceps'], legpress: ['EJ-PRENS', 'Prensa de piernas', 'weight_reps', 'machine', 5, 'quadriceps'], legcurl: ['EJ-FEMOR', 'Curl femoral (máquina)', 'weight_reps', 'machine', 5, 'hamstrings'], plank: ['EJ-PLANC', 'Plancha', 'duration', 'none', 0, 'abdominals'],
 };
 // [ejercicio, kilos de la última vez, rango, sesiones hasta completar el rango, en cuál va ahora, estancado]
 const ALEX = [
@@ -44,7 +44,7 @@ function build(id, name, table, bodyweight, program, offsets, weeks, day, skipWe
   }));
   return { id, name, table, bodyweight, workouts, routines };
 }
-const templates = Object.values(EX).map(([id, title, type, equipment]) => ({ id, title, type, equipment, is_custom: false }));
+const templates = Object.values(EX).map(([id, title, type, equipment, , primary_muscle_group]) => ({ id, title, type, equipment, primary_muscle_group, is_custom: false }));
 const people = day => [build('alex', 'Álex', 'hombre', 78, ALEX, [0, 2, 4], 26, day, [-17, -9]), ...AMIGOS.map((a, i) => build(a[0], a[1], a[2], a[3], amigo(a), i % 2 ? [1, 3] : [0, 2, 4], 14, day))];
 
 async function seed(store, day, lang = 'es') {
