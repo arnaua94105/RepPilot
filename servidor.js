@@ -4,9 +4,11 @@ const { randomBytes, createHash } = require('node:crypto');
 require('./motor.js'); require('./rangos.js'); require('./piloto.js');
 const almacen = require('./almacen.js'), hevyClient = require('./hevy.js'), { reduce, localDate } = hevyClient, ejemplo = require('./ejemplo.js');
 const { addDays, evaluate, closeSeason, RULES } = Motor, { monday, rankOf, XP } = Rangos, KEEP_DAYS = 365;
-const FILES = { '/': 'app.html', '/demo': 'app.html', '/privacidad': 'privacidad.html', '/privacy': 'privacy.html', '/motor.js': 0, '/rangos.js': 0, '/estilo.css': 0, '/movimiento.js': 0, '/suelo.svg': 0, '/idioma.js': 0, '/compartir.js': 0, '/portada.jpg': 0, '/app.js': 0, '/invitacion.jpg': 0, '/invitar.js': 0, '/invitacion': 'invitacion.html' };
+const FILES = { '/': 'app.html', '/demo': 'app.html', '/privacidad': 'privacidad.html', '/privacy': 'privacy.html', '/motor.js': 0, '/rangos.js': 0, '/estilo.css': 0, '/movimiento.js': 0, '/suelo.svg': 0, '/idioma.js': 0, '/compartir.js': 0, '/portada.jpg': 0, '/app.js': 0, '/invitacion.jpg': 0, '/invitar.js': 0, '/invitacion': 'invitacion.html', '/fotos.js': 0 };
+// Dibujos de ejercicios: solo los que lista fotos.js, nunca otra ruta.
+require('./fotos.js'); const PHOTOS = new Set(Object.values(globalThis.FOTOS)), photo = p => { const m = p.match(/^\/ejercicios\/([a-z0-9-]+\.(?:png|jpg))$/); return m && PHOTOS.has(m[1]) ? m[1] : null; };
 const BADGE = new RegExp(`^/insignias/((?:${Rangos.RANKS.map(r => r.id).join('|')})-(?:128|640)\.webp)$`);
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png' };
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
@@ -283,7 +285,8 @@ const page = (f, cfg) => { const d = fs.readFileSync(path.join(__dirname, f)); r
 function serve(cfg, now) {
   const app = create(cfg, now), body = (req, max = 20000) => new Promise((ok, no) => { const c = []; let n = 0; req.on('data', d => { if ((n += d.length) > max) { no(fail(413, 'Demasiados datos.')); req.destroy(); } else c.push(d); }).on('end', () => ok(Buffer.concat(c))).on('error', no); });
   const file = p => {
-    const f = Object.hasOwn(FILES, p) ? FILES[p] || p.slice(1) : /^\/unirse\/[A-Z0-9]{1,8}$/i.test(p) ? 'invitacion.html' : null, badge = p.match(BADGE);
+    const f = Object.hasOwn(FILES, p) ? FILES[p] || p.slice(1) : /^\/unirse\/[A-Z0-9]{1,8}$/i.test(p) ? 'invitacion.html' : null, badge = p.match(BADGE), pic = photo(p);
+    if (pic) return [TYPES[path.extname(pic)], fs.readFileSync(path.join(__dirname, 'ejercicios', pic))];
     return f ? [TYPES[path.extname(f)] + (f.endsWith('.jpg') ? '' : ';charset=utf-8'), page(f, cfg)] : badge && ['image/webp', fs.readFileSync(path.join(__dirname, cfg.badges || 'insignias', badge[1]))];
   };
   const server = http.createServer(async (req, res) => {

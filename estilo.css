@@ -206,14 +206,14 @@ dialog::backdrop{background:#000000c7;opacity:0;transition:opacity .2s ease,over
 @media(max-width:760px){.pick .thumb{display:none}.thumb.lg{width:56px;height:56px}}
 
 /* Rangos en cristal refractado: cuerpo metálico teñido del color del rango, borde de luz y un haz con franjas de color que cruza la palabra. */
-@property --b{syntax:'<number>';inherits:true;initial-value:.68}
+@property --b{syntax:'<number>';inherits:true;initial-value:1.4}
 .glass{position:relative;display:inline-flex;white-space:nowrap;filter:drop-shadow(0 -.016em 0 #ffffff70) drop-shadow(0 .04em .06em #000d) drop-shadow(0 0 .45em color-mix(in srgb,var(--rank) 30%,transparent))}
 .glass i{font-style:normal;display:inline-block;color:transparent;--c:calc(var(--b) * 100%);background-size:var(--W,100%) 100%;background-position:calc(var(--x,0px) * -1) 0;background-repeat:no-repeat;
-  background-image:linear-gradient(100deg,#0000 calc(var(--c) - 22%),color-mix(in oklab,color-mix(in oklab,var(--rank) 25%,#ff8f4a) 80%,#0000) calc(var(--c) - 7%),#fff calc(var(--c) - 2.5%),#fff calc(var(--c) + 1.5%),color-mix(in oklab,color-mix(in oklab,var(--rank) 20%,#5cc8ff) 80%,#0000) calc(var(--c) + 6%),color-mix(in oklab,#b78cff 60%,#0000) calc(var(--c) + 12%),#0000 calc(var(--c) + 22%)),
+  background-image:linear-gradient(100deg,#0000 calc(var(--c) - 12%),color-mix(in oklab,color-mix(in oklab,var(--rank) 25%,#ff8f4a) 45%,#0000) calc(var(--c) - 4.5%),#ffffffd9 calc(var(--c) - 1.2%),#ffffffd9 calc(var(--c) + .8%),color-mix(in oklab,color-mix(in oklab,var(--rank) 20%,#5cc8ff) 45%,#0000) calc(var(--c) + 4%),#0000 calc(var(--c) + 12%)),
   linear-gradient(180deg,color-mix(in oklab,var(--rank) 16%,#fff) 0%,color-mix(in oklab,var(--rank) 42%,#8d9994) 40%,#f2fff9 47%,color-mix(in oklab,var(--rank) 26%,#0e1411) 54%,color-mix(in oklab,var(--rank) 78%,#0b100e) 80%,color-mix(in oklab,var(--rank) 50%,#fff) 100%);
   -webkit-background-clip:text;background-clip:text}
-@media(prefers-reduced-motion:no-preference){.glass{animation:beam 13s .3s infinite cubic-bezier(.65,0,.35,1)}.glass i{animation:lift .95s calc(.08s + var(--i) * .5s / var(--n)) both var(--out)}}
-@keyframes beam{0%{--b:-.3}26%{--b:.6}70%{--b:.76}100%{--b:1.35}}@keyframes lift{from{opacity:0;transform:translateY(.4em)}}
+@media(prefers-reduced-motion:no-preference){.glass{animation:beam 9s .9s infinite linear}.glass i{animation:lift .95s calc(.08s + var(--i) * .5s / var(--n)) both var(--out)}}
+@keyframes beam{0%{--b:-.2;animation-timing-function:cubic-bezier(.45,0,.25,1)}12%,100%{--b:1.4}}@keyframes lift{from{opacity:0;transform:translateY(.4em)}}
 .enter>.stage .hero h1:has(.glass){animation:none}.ladder .me h3{color:inherit}
 
 /* Detalles de interfaz: aviso de novedad, selector de idioma, contadores y tarjetas enmarcadas. */
