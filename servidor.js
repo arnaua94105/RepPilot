@@ -4,7 +4,7 @@ const { randomBytes, createHash } = require('node:crypto');
 require('./motor.js'); require('./rangos.js'); require('./piloto.js');
 const almacen = require('./almacen.js'), hevyClient = require('./hevy.js'), { reduce, localDate } = hevyClient, ejemplo = require('./ejemplo.js');
 const { addDays, evaluate, closeSeason, RULES } = Motor, { monday, rankOf, XP } = Rangos, KEEP_DAYS = 365;
-const FILES = { '/': 'app.html', '/demo': 'app.html', '/privacidad': 'privacidad.html', '/privacy': 'privacy.html', '/motor.js': 0, '/rangos.js': 0, '/estilo.css': 0, '/movimiento.js': 0, '/suelo.svg': 0, '/idioma.js': 0, '/compartir.js': 0, '/portada.jpg': 0, '/app.js': 0 };
+const FILES = { '/': 'app.html', '/demo': 'app.html', '/privacidad': 'privacidad.html', '/privacy': 'privacy.html', '/motor.js': 0, '/rangos.js': 0, '/estilo.css': 0, '/movimiento.js': 0, '/suelo.svg': 0, '/idioma.js': 0, '/compartir.js': 0, '/portada.jpg': 0, '/app.js': 0, '/invitacion.jpg': 0, '/invitar.js': 0, '/invitacion': 'invitacion.html' };
 const BADGE = new RegExp(`^/insignias/((?:${Rangos.RANKS.map(r => r.id).join('|')})-(?:128|640)\.webp)$`);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg' };
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -137,7 +137,7 @@ function create(cfg, now = () => new Date()) {
       id: 'p' + i, me: u.id === id, name: u.name, division: u.division, badge: rankOf(xp).i,
       weeks: Array.from({ length: week }, (_, w) => publicResult(result(u, list, l.start, w + 1 === week ? lday : addDays(l.start, w * 7 + 6)))),
     }; }));
-    return { ...out, people, league: { week, code: l.code, name: l.name, ends: addDays(l.start, RULES.days - 1), last: JSON.parse(l.last || 'null'), link: `${cfg.baseUrl}/?unirse=${l.code}` } };
+    return { ...out, people, league: { week, code: l.code, name: l.name, ends: addDays(l.start, RULES.days - 1), last: JSON.parse(l.last || 'null'), link: `${cfg.baseUrl}/unirse/${l.code}` } };
   }
 
   const text = (v, max) => typeof v === 'string' ? v.replace(/[\p{C}]/gu, '').trim().slice(0, max) : '';
@@ -283,7 +283,7 @@ const page = (f, cfg) => { const d = fs.readFileSync(path.join(__dirname, f)); r
 function serve(cfg, now) {
   const app = create(cfg, now), body = (req, max = 20000) => new Promise((ok, no) => { const c = []; let n = 0; req.on('data', d => { if ((n += d.length) > max) { no(fail(413, 'Demasiados datos.')); req.destroy(); } else c.push(d); }).on('end', () => ok(Buffer.concat(c))).on('error', no); });
   const file = p => {
-    const f = Object.hasOwn(FILES, p) ? FILES[p] || p.slice(1) : null, badge = p.match(BADGE);
+    const f = Object.hasOwn(FILES, p) ? FILES[p] || p.slice(1) : /^\/unirse\/[A-Z0-9]{1,8}$/i.test(p) ? 'invitacion.html' : null, badge = p.match(BADGE);
     return f ? [TYPES[path.extname(f)] + (f.endsWith('.jpg') ? '' : ';charset=utf-8'), page(f, cfg)] : badge && ['image/webp', fs.readFileSync(path.join(__dirname, cfg.badges || 'insignias', badge[1]))];
   };
   const server = http.createServer(async (req, res) => {

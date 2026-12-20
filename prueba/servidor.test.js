@@ -43,7 +43,8 @@ test('acceso, perfil y rango desde Hevy', async t => {
 test('liga: dos personas, sin filtrar datos privados', async t => {
   const { login } = await setup(t), x = await login('alex'); await x.setup();
   a.equal((await x('liga', { name: 'Garaje' })).status, 400, 'sin permiso de compartir');
-  const { league } = (await x('liga', { name: 'Garaje', share: true })).d, y = await login('marta', league.code);
+  const { league } = (await x('liga', { name: 'Garaje', share: true })).d, y = await login('marta', league.code), inv = await fetch(league.link);
+  a.match(league.link, /\/unirse\/[A-Z0-9]{8}$/); a.equal(inv.status, 200); a.match(await inv.text(), /og:image" content="http[^"]+\/invitacion\.jpg"/);
   a.equal(y.to, '/?unirse=' + league.code); await y.setup();
   const r = await y('unirse', { code: league.code.toLowerCase(), share: true }); a.equal(r.d.people.length, 2);
   const other = r.d.people.find(p => !p.me), s = JSON.stringify(other); a.equal(other.name, 'Álex');
@@ -88,8 +89,8 @@ test('seguridad: origen, sesion, estado OAuth, archivos y borrado', async t => {
   const { login, base, app } = await setup(t), x = await login('alex'); await x.setup();
   a.equal((await x('borrar', {}, { origin: 'https://malo.example' })).status, 403); a.equal((await fetch(base + '/api/estado')).status, 401);
   a.match((await fetch(base + '/oauth/callback?code=c-alex&state=otro', { redirect: 'manual', headers: { cookie: 'acceso=bueno.' } })).headers.get('location'), /error=sesion/);
-  for (const f of ['/.env', '/liga.db', '/servidor.js', '/ejemplo.js', '/insignias/../.env', '/package.json', '/render.yaml', '/insignias/x-640.webp', '/../.env', '/constructor']) a.equal((await fetch(base + f)).status, 404, f);
-  for (const f of ['/', '/demo', '/privacidad', '/app.js', '/estilo.css', '/movimiento.js', '/suelo.svg', '/idioma.js', '/compartir.js', '/privacy', '/salud', '/portada.jpg', '/insignias/coach-640.webp', '/insignias/iron-128.webp', '/api/demo']) a.equal((await fetch(base + f)).status, 200, f);
+  for (const f of ['/.env', '/liga.db', '/servidor.js', '/ejemplo.js', '/insignias/../.env', '/package.json', '/render.yaml', '/insignias/x-640.webp', '/unirse/../.env', '/unirse/a/b', '/../.env', '/constructor']) a.equal((await fetch(base + f)).status, 404, f);
+  for (const f of ['/', '/demo', '/privacidad', '/app.js', '/estilo.css', '/movimiento.js', '/suelo.svg', '/idioma.js', '/compartir.js', '/privacy', '/salud', '/portada.jpg', '/insignias/coach-640.webp', '/insignias/iron-128.webp', '/api/demo', '/invitacion.jpg', '/invitar.js', '/unirse/ABC234']) a.equal((await fetch(base + f)).status, 200, f);
   a.equal((await x('borrar', {})).status, 200); a.equal(await app.store.user('uid-alex'), undefined); a.equal((await x('estado')).status, 401);
 });
 
