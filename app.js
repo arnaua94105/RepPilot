@@ -45,7 +45,7 @@ const view = () => { const h = location.hash.slice(1); return Object.hasOwn(VIEW
 async function api(name, body) {
   const r = await fetch('/api/' + name, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}).catch(() => { throw Error('No hay conexión. Comprueba tu red y vuelve a intentarlo.'); });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(Error(d.error || 'Algo ha fallado.'), { status: r.status });
+  if (!r.ok) throw Object.assign(Error(d.error || (r.status >= 500 ? 'El servidor no responde ahora mismo. Vuelve a intentarlo en unos minutos.' : 'Algo ha fallado.')), { status: r.status });
   return d;
 }
 function say(t) { if (!t) return; clearTimeout(timer); $('msg').textContent = t; $('msg').classList.add('on'); timer = setTimeout(() => $('msg').classList.remove('on'), 5000); }
@@ -336,6 +336,17 @@ document.addEventListener('pointermove', e => {
   t.innerHTML = `<b>${esc(p[2])}</b>${esc(p[3])}`; t.classList.add('on'); const w = t.offsetWidth; t.style.transform = `translateX(${Math.min(box.width - w, Math.max(0, p[0] * box.width - w / 2))}px)`;
 });
 
+// Pantalla de error: qué ha pasado, que no se ha tocado nada y cómo seguir.
+function broken(e) {
+  const v = $('vista'); v.className = 'enter'; document.title = 'REP PILOT';
+  v.innerHTML = `<section class="fail" role="alert"><p class="code" aria-hidden="true">!</p><h1>${t`No hemos podido cargar REP PILOT`}</h1><p class="lead">${esc(tr(e?.message || 'Algo ha fallado.'))}</p><p class="lead mute">${t`Tus datos y tus rutinas están a salvo: no se ha cambiado nada.`}</p><div class="acts"><button class="btn go" id="retry">${t`Reintentar`}</button>${DEMO ? '' : `<a class="btn steel" href="/demo">${t`Probar la demo`}</a>`}</div></section>`;
+  $('retry').onclick = () => location.reload();
+}
+// Si la propia web falla antes de dibujar nada, se explica en vez de dejar la carga girando.
+const early = () => { if (document.querySelector('#vista > .wait')) broken({ message: 'Algo ha fallado.' }); };
+addEventListener('error', e => { if (!e.target?.tagName) early(); }); addEventListener('unhandledrejection', early);
+document.querySelector('.wait .say').textContent = t`Cargando tu entreno…`;
+document.querySelector('.wait .late').innerHTML = t`Está tardando más de lo normal. Puede ser tu conexión o Hevy. <a href="">Recarga la página</a>.`;
 frame();
 (async () => {
   try {
@@ -345,7 +356,7 @@ frame();
       const key = d => JSON.stringify({ ...d, me: { ...d.me, synced: 0 }, rank: { ...d.rank, seen: 0 } }), fresh = await api('sincronizar', {}), seen = D?.rank.seen;
       if (D && key(fresh) !== key(D)) { await pause(Math.max(0, 1300 - (performance.now() - born))); if (D && !document.querySelector('dialog[open]') && !['INPUT', 'SELECT'].includes(document.activeElement.tagName)) { D = fresh; D.rank.seen = Math.max(seen, D.rank.seen); draw(); } }
     }
-  } catch (e) { if (e.status === 401) { const had = !!D; D = null; draw('load'); if (had) say(tr(e.message)); } else { if (!D) draw('load'); say(tr(e.message)); } }
+  } catch (e) { if (e.status === 401) { const had = !!D; D = null; draw('load'); if (had) say(tr(e.message)); } else if (!D) broken(e); else say(tr(e.message)); }
   if (problem) say(tr(ERRORS[problem] || ''));
 })();
 }

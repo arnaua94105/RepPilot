@@ -1,3 +1,6 @@
+/* Fuentes propias (SIL Open Font License, licencias en /fuentes/). Sin peticiones a terceros. */
+@font-face{font-family:Anybody;font-style:normal;font-weight:500 900;font-stretch:50% 150%;font-display:swap;src:url(/fuentes/anybody.woff2) format("woff2")}
+@font-face{font-family:Archivo;font-style:normal;font-weight:400 700;font-display:swap;src:url(/fuentes/archivo.woff2) format("woff2")}
 /* REP PILOT. Material: suelo de goma, acero biselado y discos. La luz es del color del rango. */
 :root{color-scheme:dark;--bg:#080b0a;--card:#111715;--up:#1a221f;--rule:#24302b;--ink:#f5f7f6;--soft:#c2ccc7;--mute:#8a9690;--go:#00e887;--go2:#19c37d;--on:#04140c;--warn:#ffb454;--rank:#9cc3d1;
   --out:cubic-bezier(.23,1,.32,1);--move:cubic-bezier(.6,0,.1,1)}
@@ -38,7 +41,12 @@ nav [aria-current]::before,.seg2 [aria-pressed=true]::before,.pick [aria-pressed
 @media(hover:hover){nav a:hover,.seg2 button:hover,.pick button:hover{color:var(--ink)}}
 #sync{margin-inline-start:auto;min-height:42px;padding-inline:15px;font-size:15px}
 main{padding-bottom:80px}footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 28px;color:var(--mute);font-size:14px;padding-block:24px 40px}footer b{color:var(--soft);font-weight:650}footer p:last-child{display:flex;flex-wrap:wrap;align-items:center;gap:0 22px}footer button{border:0;background:none;padding:0;min-height:44px;text-decoration:underline;color:inherit}footer a{line-height:44px}@media(hover:hover){footer :is(a,button):hover{color:var(--ink)}}
-.wait{display:flex;align-items:center;gap:14px;padding-block:140px;color:var(--mute)}.wait i{width:26px;height:26px;color:var(--go)}
+.wait{display:grid;justify-items:center;gap:18px;padding-block:22vh 120px;color:var(--mute);text-align:center}.wait .say{font-weight:650;color:var(--soft)}.wait .late{font-size:14px;max-width:40ch;opacity:0;animation:late .3s 10s forwards}.wait .late a{color:var(--go)}@keyframes late{to{opacity:1}}
+/* Cargador: una barra en la que entran y salen discos, como al cargarla de verdad. */
+.lift{display:flex;align-items:center;justify-content:center;gap:4px;width:180px;height:64px}.lift b{width:96px;height:6px;border-radius:3px;background:linear-gradient(#cfd6d3,#7d8884)}.lift i{width:10px;height:56px;border-radius:3px;background:var(--go);animation:plate 1.2s ease-out infinite both}.lift i:nth-child(2),.lift i:nth-child(4){height:40px;background:#c9d1ce;animation-delay:.12s}.lift i:nth-child(1){animation-delay:.24s}
+@keyframes plate{0%,15%{opacity:0;transform:scaleY(.4)}35%,75%{opacity:1;transform:none}95%,100%{opacity:0;transform:scaleY(.4)}}
+/* Cuando algo falla: qué ha pasado y qué hacer. */
+.fail{max-width:620px;padding-block:10vh 80px}.fail h1{font-size:clamp(34px,5vw,56px);line-height:1}.fail .code{font:800 clamp(64px,14vw,132px)/.9 Anybody,"Arial Black",sans-serif;font-stretch:140%;color:var(--go);letter-spacing:-.04em}.fail h1{margin-top:18px}.fail .lead{margin-top:14px}.fail .acts{margin-top:28px}.fail .en{margin-top:28px;font-size:14px;color:var(--mute)}
 section{margin-top:clamp(48px,6vw,76px)}section.first{margin-top:clamp(28px,4vw,52px)}
 .mute{color:var(--mute)}.warn{color:var(--warn)}.lead{font-size:18px;max-width:58ch}h1+.lead,h2+.lead{margin-top:14px}
 .card{position:relative;border-radius:18px;background:linear-gradient(165deg,#18211d,#101614 60%);box-shadow:inset 0 1px 0 #ffffff1c;padding:clamp(18px,2.2vw,26px)}
@@ -50,7 +58,7 @@ section{margin-top:clamp(48px,6vw,76px)}section.first{margin-top:clamp(28px,4vw,
 .stage{position:relative;isolation:isolate;margin-inline:calc(50% - 50vw);padding-inline:calc(50vw - 50%)}
 .stage::before,.stage::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
 .stage::before{background:radial-gradient(60% 90% at var(--lx,24%) 38%,color-mix(in srgb,var(--rank) 30%,transparent),transparent 72%),linear-gradient(transparent 70%,var(--bg))}
-.stage::after{background:color-mix(in srgb,var(--rank) 72%,#fff);opacity:.6;mask:url(suelo.svg),radial-gradient(78% 92% at var(--lx,24%) 46%,#000,transparent 84%);mask-composite:intersect}
+.stage::after{background:color-mix(in srgb,var(--rank) 72%,#fff);opacity:.6;mask:url(/suelo.svg),radial-gradient(78% 92% at var(--lx,24%) 46%,#000,transparent 84%);mask-composite:intersect}
 .hero{display:grid;grid-template-columns:minmax(220px,390px) minmax(0,1fr);gap:clamp(24px,5vw,72px);align-items:center;padding-block:clamp(28px,4vw,52px) clamp(32px,4vw,56px)}
 .coin{position:relative;display:block;aspect-ratio:1}.coin img{width:100%;height:auto;display:block}.metal{position:relative;display:block;will-change:transform}
 .coin::before{content:"";position:absolute;inset:78% 6% -8%;background:radial-gradient(closest-side,#000000d9,transparent)}
@@ -150,7 +158,7 @@ dialog::backdrop{background:#000000c7;opacity:0;transition:opacity .2s ease,over
 
 /* Subida de rango: la insignia cae como un disco y el suelo salta */
 #up{max-width:none;max-height:none;width:100vw;height:100dvh;margin:0;border-radius:0;padding:24px;overflow:hidden;background:#050706;transform:none}#up[open]{display:grid;place-content:center;justify-items:center;text-align:center}
-#up::before,#up::after{content:"";position:absolute;inset:0;pointer-events:none}#up::before{background:radial-gradient(52% 58% at 50% 40%,color-mix(in srgb,var(--rank) 42%,transparent),transparent)}#up::after{background:color-mix(in srgb,var(--rank) 72%,#fff);opacity:.6;mask:url(suelo.svg),radial-gradient(60% 70% at 50% 42%,#000,transparent);mask-composite:intersect}
+#up::before,#up::after{content:"";position:absolute;inset:0;pointer-events:none}#up::before{background:radial-gradient(52% 58% at 50% 40%,color-mix(in srgb,var(--rank) 42%,transparent),transparent)}#up::after{background:color-mix(in srgb,var(--rank) 72%,#fff);opacity:.6;mask:url(/suelo.svg),radial-gradient(60% 70% at 50% 42%,#000,transparent);mask-composite:intersect}
 .gem{position:relative;z-index:1;width:min(430px,74vw,48dvh);margin-bottom:26px}.gem .coin{z-index:1}
 .new .gem .coin{animation:slam .7s both}@keyframes slam{0%{opacity:0;transform:translateY(-34vh) scale(1.7) rotate(-14deg);animation-timing-function:cubic-bezier(.5,0,.9,.5)}46%{opacity:1;transform:scale(.93);animation-timing-function:var(--out)}70%{transform:translateY(-12px) scale(1.02);animation-timing-function:cubic-bezier(.5,0,.8,.6)}100%{transform:none}}
 .new::before{animation:fade .5s .32s both ease}.new::after{animation:fade .4s .34s both ease}@keyframes fade{from{opacity:0}}
@@ -199,7 +207,7 @@ dialog::backdrop{background:#000000c7;opacity:0;transition:opacity .2s ease,over
   #up h1{font-size:34px;white-space:normal}.new h1{animation-name:rise}
   .sets li{gap:8px}.sets .rg{min-width:50px}.step input:not([type=checkbox]){width:64px}
 }
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important;transition-delay:0s!important}.btn.busy::after,.wait i{animation-duration:1.4s!important}.sweep,.ring,.glint{display:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important;transition-delay:0s!important}.btn.busy::after{animation-duration:1.4s!important}.lift i{animation:none!important;opacity:1}.wait .late{animation:none!important;opacity:1}.sweep,.ring,.glint{display:none}}
 
 /* Miniaturas de Hevy: fondo blanco propio, para que no floten sobre el oscuro */
 .named{display:flex;align-items:center;gap:12px}.thumb{flex:none;width:44px;height:44px;border-radius:10px;object-fit:contain;background:#fff;padding:2px}.thumb.lg{width:72px;height:72px;border-radius:14px}.pick .thumb{width:32px;height:32px;border-radius:8px}

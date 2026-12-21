@@ -89,8 +89,14 @@ test('seguridad: origen, sesion, estado OAuth, archivos y borrado', async t => {
   const { login, base, app } = await setup(t), x = await login('alex'); await x.setup();
   a.equal((await x('borrar', {}, { origin: 'https://malo.example' })).status, 403); a.equal((await fetch(base + '/api/estado')).status, 401);
   a.match((await fetch(base + '/oauth/callback?code=c-alex&state=otro', { redirect: 'manual', headers: { cookie: 'acceso=bueno.' } })).headers.get('location'), /error=sesion/);
-  for (const f of ['/.env', '/liga.db', '/servidor.js', '/ejemplo.js', '/insignias/../.env', '/package.json', '/render.yaml', '/insignias/x-640.webp', '/unirse/../.env', '/unirse/a/b', '/ejercicios/no-existe.png', '/ejercicios/../servidor.js', '/ejercicios/bench-press.png.js', '/../.env', '/constructor']) a.equal((await fetch(base + f)).status, 404, f);
-  for (const f of ['/', '/demo', '/privacidad', '/app.js', '/estilo.css', '/movimiento.js', '/suelo.svg', '/idioma.js', '/compartir.js', '/privacy', '/salud', '/portada.jpg', '/insignias/coach-640.webp', '/insignias/iron-128.webp', '/api/demo', '/invitacion.jpg', '/invitar.js', '/unirse/ABC234', '/fotos.js', '/ejercicios/bench-press.png']) a.equal((await fetch(base + f)).status, 200, f);
+  for (const f of ['/.env', '/liga.db', '/servidor.js', '/ejemplo.js', '/insignias/../.env', '/package.json', '/render.yaml', '/insignias/x-640.webp', '/unirse/../.env', '/unirse/a/b', '/ejercicios/no-existe.webp', '/ejercicios/../servidor.js', '/ejercicios/bench-press.webp.js', '/../.env', '/constructor']) a.equal((await fetch(base + f)).status, 404, f);
+  for (const f of ['/', '/demo', '/privacidad', '/app.js', '/estilo.css', '/movimiento.js', '/suelo.svg', '/idioma.js', '/compartir.js', '/privacy', '/salud', '/portada.jpg', '/insignias/coach-640.webp', '/insignias/iron-128.webp', '/api/demo', '/invitacion.jpg', '/invitar.js', '/unirse/ABC234', '/fotos.js', '/ejercicios/bench-press.webp', '/fuentes/anybody.woff2', '/fuentes/archivo.woff2', '/fuentes/OFL-anybody.txt', '/404.html']) a.equal((await fetch(base + f)).status, 200, f);
+  // Lo que no existe tiene su página propia; la API sigue respondiendo con JSON. Las fuentes son propias y la seguridad no se relaja.
+  const miss = await fetch(base + '/no-existe'), body = await miss.text(); a.equal(miss.status, 404); a.match(miss.headers.get('content-type'), /text\/html/); a.match(body, /Esta página no existe/); a.doesNotMatch(body, /\{\{/);
+  const api = await fetch(base + '/api/no-existe'); a.equal(api.status, 404); a.match(api.headers.get('content-type'), /json/);
+  a.equal((await fetch(base + '/fuentes/anybody.woff2')).headers.get('content-type'), 'font/woff2');
+  const h = (await fetch(base + '/')).headers, csp = h.get('content-security-policy'); a.match(csp, /font-src 'self'/); a.match(csp, /script-src 'self'/); a.doesNotMatch(csp, /googleapis|gstatic|unsafe-eval/); a.match(csp, /object-src 'none'/);
+  a.equal(h.get('x-frame-options'), 'DENY'); a.equal(h.get('cross-origin-opener-policy'), 'same-origin'); a.match(h.get('permissions-policy'), /camera=\(\)/);
   a.equal((await x('borrar', {})).status, 200); a.equal(await app.store.user('uid-alex'), undefined); a.equal((await x('estado')).status, 401);
 });
 
