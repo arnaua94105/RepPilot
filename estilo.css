@@ -69,11 +69,12 @@ section{margin-top:clamp(48px,6vw,76px)}section.first{margin-top:clamp(28px,4vw,
 /* XP como barra cargada: cada disco es un 10 % */
 .bar{display:flex;align-items:center;gap:18px;margin-top:26px}.bar>img{width:76px;height:76px;flex:none}
 .load{position:relative;flex:1;display:flex;align-items:center;gap:clamp(2px,.5vw,5px);height:92px;padding-inline:26px 30px;max-width:640px}
-.load::before{content:"";position:absolute;inset:calc(50% - 6px) 0;border-radius:6px;background:linear-gradient(#d5dedb,#73807a 35%,#39443f)}
+.load::before{content:"";position:absolute;inset:calc(50% - 6px) 0;border-radius:6px;background:linear-gradient(#e4ebe8,#8d9994 30%,#4b5651 62%,#2a322e);box-shadow:0 3px 8px #0007}
 .load::after{content:"";position:absolute;left:12px;width:10px;top:calc(50% - 16px);height:32px;border-radius:3px;background:linear-gradient(#b6c1bc,#5d6a64 40%,#2c3531)}
-.load i{position:relative;flex:1 1 0;max-width:44px;height:92px;border-radius:7px;background:linear-gradient(#222c28,#161d1a 50%,#0e1311);box-shadow:inset 0 0 0 1px #ffffff1f;overflow:hidden}
+.load i{position:relative;flex:1 1 0;max-width:44px;height:92px;border-radius:8px;background:linear-gradient(90deg,#ffffff05,#ffffff0e 45%,#ffffff03),linear-gradient(#141b18e6,#0c1110f2);box-shadow:inset 0 0 0 1px #ffffff1c,inset 0 1px 0 #ffffff14;overflow:hidden}
+.load i::before{content:"";position:absolute;inset:calc(50% - var(--hub,9px)) 0;background:linear-gradient(#ffffff0a,#00000040);box-shadow:inset 0 1px 0 #ffffff12}
 .load i:nth-child(5n+2),.load i:nth-child(5n+3){height:80px}.load i:nth-child(5n+4){height:66px}.load i:nth-child(5n){height:52px}
-.load b{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--f)) 0 0);background:linear-gradient(color-mix(in srgb,var(--rank) 55%,#fff),var(--rank) 22%,color-mix(in srgb,var(--rank) 62%,#000));box-shadow:inset 2px 0 0 #ffffff70,inset -3px 0 0 #00000038;transition:transform .6s var(--out) calc(var(--i)*55ms),opacity .25s ease calc(var(--i)*55ms)}
+.load b{position:absolute;inset:0;z-index:1;clip-path:inset(0 calc(100% - var(--f)) 0 0);background:linear-gradient(transparent calc(50% - var(--hub,9px)),#0000004d calc(50% - var(--hub,9px)),#ffffff2e calc(50% - var(--hub,9px) + 1px),#00000026 50%,#0000004d calc(50% + var(--hub,9px)),transparent calc(50% + var(--hub,9px))),linear-gradient(90deg,#00000059,#0000 22%,#ffffff40 46%,#0000 68%,#00000066),linear-gradient(color-mix(in srgb,var(--rank) 50%,#fff),var(--rank) 18%,var(--rank) 70%,color-mix(in srgb,var(--rank) 55%,#000));box-shadow:inset 0 2px 0 #ffffff80,inset 0 -3px 0 #00000052,inset 0 0 0 1px #00000033;transition:transform .6s var(--out) calc(var(--i)*55ms),opacity .25s ease calc(var(--i)*55ms)}
 .load:not(.seen) b{transform:translateY(-100%);opacity:0}.left{margin-top:14px;color:var(--soft)}.left b{color:var(--ink)}
 
 /* Hoy */
@@ -274,3 +275,11 @@ dialog::backdrop{background:#000000c7;opacity:0;transition:opacity .2s ease,over
 
 /* Varias ligas: selector arriba y botón para crear o unirse a otra */
 .leagues{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:22px}.leagues .seg2{max-width:100%;overflow-x:auto;scrollbar-width:none}.leagues .seg2 button{white-space:nowrap}.leagues .btn svg{width:18px;height:18px}.back{margin:0 0 14px -12px}
+
+/* Barra de experiencia: línea de luz donde va el progreso, un brillo que recorre los discos al entrar y sombra bajo los llenos */
+.load i.full,.load i.now{box-shadow:inset 0 0 0 1px #ffffff1c,0 6px 14px -6px color-mix(in srgb,var(--rank) 70%,transparent)}
+.load i.now::after{content:"";position:absolute;z-index:2;top:3px;bottom:3px;left:calc(var(--f) - 1px);width:2px;border-radius:2px;background:color-mix(in srgb,var(--rank) 35%,#fff);box-shadow:0 0 8px 1px var(--rank),0 0 20px 2px color-mix(in srgb,var(--rank) 60%,transparent);transition:opacity .3s ease calc(var(--i)*55ms + .45s)}
+.load:not(.seen) i.now::after{opacity:0}
+@media(prefers-reduced-motion:no-preference){.load.seen i.now::after{animation:pulse 2.4s 1.4s ease-in-out infinite}.load.seen b::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,#0000 30%,#ffffff8c 50%,#0000 70%);transform:translateX(-120%);animation:sweep .9s calc(var(--i)*70ms + .75s) cubic-bezier(.45,0,.25,1) both}}
+@keyframes pulse{50%{opacity:.55}}@keyframes sweep{to{transform:translateX(120%)}}
+@media(max-width:760px){.load{--hub:4px}.load i.now::after{top:2px;bottom:2px}}

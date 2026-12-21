@@ -141,7 +141,7 @@ new MutationObserver(() => document.querySelectorAll('.glass:not([data-fit])').f
 function hero() {
   const r = D.rank, n = RANKS[r.i], f = r.pct / 10;
   return `<div class="stage home"><div class="hero">${coin(r.i, t`Insignia ${n.name}`, true)}<div><p class="hi">${t`Hola, ${esc(D.me.name)}. Tu rango es`}</p><h1 style="--n:${n.name.length}">${glass(n.name)}</h1><p class="xp"><span class="num" aria-hidden="true" data-count="${r.xp}">${xp(r.xp)}</span><span class="sr">${xp(r.xp)}</span><span class="mute">${tr(n.text)}</span></p>
-    ${r.next === null ? '' : `<div class="bar"><div class="load" data-see role="progressbar" aria-label="${t`Progreso hacia ${RANKS[r.next].name}`}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${r.pct}">${Array.from({ length: 10 }, (_, i) => `<i><b style="--i:${i};--f:${Math.max(0, Math.min(1, f - i)) * 100}%"></b></i>`).join('')}</div>${badge(r.next, 128)}</div><p class="left">${t`Te faltan ${xp(r.left)} para <b>${RANKS[r.next].name}</b>.`}</p>`}</div></div></div>`;
+    ${r.next === null ? '' : `<div class="bar"><div class="load" data-see role="progressbar" aria-label="${t`Progreso hacia ${RANKS[r.next].name}`}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${r.pct}">${Array.from({ length: 10 }, (_, i) => { const p = Math.max(0, Math.min(1, f - i)); return `<i class="${p >= 1 ? 'full' : p > 0 ? 'now' : ''}" style="--i:${i};--f:${p * 100}%"><b></b></i>`; }).join('')}</div>${badge(r.next, 128)}</div><p class="left">${t`Te faltan ${xp(r.left)} para <b>${RANKS[r.next].name}</b>.`}</p>`}</div></div></div>`;
 }
 const current = () => D.plan.routines.find(x => x.id === routine) || D.plan.routines.find(x => x.id === D.plan.next);
 function today() {
