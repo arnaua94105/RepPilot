@@ -271,3 +271,6 @@ dialog::backdrop{background:#000000c7;opacity:0;transition:opacity .2s ease,over
 @media(max-width:760px){.pick .thumb,.pick .thumb.kind{display:grid;width:26px;height:26px;border-radius:7px}.pick b.named{gap:8px}}
 /* Móvil: sin el selector de idioma en la cabecera, «Actualizar» va a la derecha. */
 @media(max-width:760px){body.in .lang~#sync{margin-left:auto}}
+
+/* Varias ligas: selector arriba y botón para crear o unirse a otra */
+.leagues{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:22px}.leagues .seg2{max-width:100%;overflow-x:auto;scrollbar-width:none}.leagues .seg2 button{white-space:nowrap}.leagues .btn svg{width:18px;height:18px}.back{margin:0 0 14px -12px}

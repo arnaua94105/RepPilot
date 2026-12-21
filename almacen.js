@@ -17,6 +17,9 @@ CREATE TABLE locks(key TEXT PRIMARY KEY, token TEXT NOT NULL, until BIGINT NOT N
 CREATE INDEX users_league ON users(league);
 `, `ALTER TABLE templates ADD COLUMN thumb TEXT;
 `, `ALTER TABLE templates ADD COLUMN muscle TEXT;
+`, `CREATE TABLE memberships("user" TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, league TEXT NOT NULL REFERENCES leagues(code) ON DELETE CASCADE, share_at TEXT NOT NULL, PRIMARY KEY("user",league));
+CREATE INDEX memberships_league ON memberships(league);
+INSERT INTO memberships("user",league,share_at) SELECT id,league,COALESCE(share_at,'2026-01-01T00:00:00.000Z') FROM users WHERE league IS NOT NULL;
 `];
 
 // Cada motor ofrece lo mismo: all (una consulta) y batch (varias, todas o ninguna).
@@ -54,7 +57,8 @@ module.exports = function almacen(db, keyHex) {
   const seal = o => { const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', key, iv), d = Buffer.concat([c.update(JSON.stringify(o)), c.final()]); return Buffer.concat([iv, c.getAuthTag(), d]).toString('base64'); };
   const open = s => { const b = Buffer.from(s, 'base64'), c = createDecipheriv('aes-256-gcm', key, b.subarray(0, 12)); c.setAuthTag(b.subarray(12, 28)); return JSON.parse(Buffer.concat([c.update(b.subarray(28)), c.final()])); };
   const pack = t => seal({ access: t.access, refresh: t.refresh, expires: t.expires });
-  const dropEmpty = ['DELETE FROM leagues WHERE code NOT IN (SELECT league FROM users WHERE league IS NOT NULL)'];
+  // Cada persona puede estar en varias ligas (memberships). users.league es la que está mirando ahora.
+  const dropEmpty = [['UPDATE users SET league=NULL WHERE league IS NOT NULL AND league NOT IN (SELECT league FROM memberships)'], ['DELETE FROM leagues WHERE code NOT IN (SELECT league FROM memberships)']];
   const putWorkouts = (id, list) => rows('workouts("user",id,date,data)', list.map(w => [id, w.id, w.date, JSON.stringify(w)]), 'ON CONFLICT("user",id) DO UPDATE SET date=excluded.date,data=excluded.data');
 
   return {
@@ -83,7 +87,7 @@ module.exports = function almacen(db, keyHex) {
     addChange: (id, c) => run('INSERT INTO changes("user",at,routine,routine_title,ex,t,title,before,after,updated) VALUES(?,?,?,?,?,?,?,?,?,?)', id, new Date().toISOString(), c.routine, c.routineTitle, c.ex, c.t, c.title, JSON.stringify(c.before), JSON.stringify(c.after), c.updated),
     changes: async id => (await all('SELECT * FROM changes WHERE "user"=? ORDER BY id DESC LIMIT 20', id)).map(c => ({ ...c, before: JSON.parse(c.before), after: JSON.parse(c.after) })), undone: (id, n) => run('UPDATE changes SET undone=1 WHERE "user"=? AND id=?', id, n),
     skip: (id, k) => run('INSERT INTO skips("user",key) VALUES(?,?) ON CONFLICT DO NOTHING', id, k), skips: async id => new Set((await all('SELECT key FROM skips WHERE "user"=?', id)).map(s => s.key)),
-    remove: id => batch([['DELETE FROM users WHERE id=?', [id]], dropEmpty]),
+    remove: id => batch([['DELETE FROM users WHERE id=?', [id]], ...dropEmpty]),
     synced: (id, at) => run('UPDATE users SET synced=? WHERE id=?', at, id),
     putWorkouts: (id, list) => batch(putWorkouts(id, list)), dropWorkout: (id, w) => run('DELETE FROM workouts WHERE "user"=? AND id=?', id, w),
     // Guarda de una vez todo lo leído de Hevy: cambios, borrados y limpieza de lo antiguo.
@@ -92,10 +96,13 @@ module.exports = function almacen(db, keyHex) {
     async newSession(user) { const t = randomBytes(32).toString('base64url'); await batch([['DELETE FROM sessions WHERE expires<?', [Date.now()]], ['INSERT INTO sessions(hash,"user",expires) VALUES(?,?,?)', [hash(t), user, Date.now() + 30 * 864e5]]]); return t; },
     session: async t => t ? (await one('SELECT "user" FROM sessions WHERE hash=? AND expires>?', hash(t), Date.now()))?.user : undefined,
     endSession: async t => { if (t) await run('DELETE FROM sessions WHERE hash=?', hash(t)); },
-    league: c => one('SELECT * FROM leagues WHERE code=?', c), members: c => all('SELECT * FROM users WHERE league=? ORDER BY share_at,id', c),
+    league: c => one('SELECT * FROM leagues WHERE code=?', c), members: c => all('SELECT u.*,m.share_at AS share_at FROM memberships m JOIN users u ON u.id=m."user" WHERE m.league=? ORDER BY m.share_at,u.id', c),
+    leaguesOf: id => all('SELECT l.code,l.name FROM memberships m JOIN leagues l ON l.code=m.league WHERE m."user"=? ORDER BY m.share_at,l.code', id),
+    codes: async () => (await all('SELECT code FROM leagues')).map(l => l.code),
+    pick: (id, code) => run('UPDATE users SET league=? WHERE id=? AND EXISTS(SELECT 1 FROM memberships WHERE "user"=? AND league=?)', code, id, id, code),
     createLeague: l => run('INSERT INTO leagues(code,name,start,tz) VALUES(?,?,?,?)', l.code, l.name, l.start, l.tz),
-    join: (id, code) => batch([['UPDATE users SET league=?,division=1,share_at=? WHERE id=?', [code, new Date().toISOString(), id]], dropEmpty]),
-    leave: id => batch([['UPDATE users SET league=NULL,division=NULL,share_at=NULL WHERE id=?', [id]], dropEmpty]),
+    join: (id, code) => batch([['INSERT INTO memberships("user",league,share_at) VALUES(?,?,?) ON CONFLICT("user",league) DO NOTHING', [id, code, new Date().toISOString()]], ['UPDATE users SET league=? WHERE id=?', [code, id]]]),
+    leave: (id, code) => batch([['DELETE FROM memberships WHERE "user"=? AND league=?', [id, code]], ['UPDATE users SET league=(SELECT league FROM memberships WHERE "user"=? ORDER BY share_at LIMIT 1) WHERE id=? AND league=?', [id, id, code]], ...dropEmpty]),
     // Solo avanza si nadie ha cerrado ya esa temporada.
     nextSeason: (code, from, to, swap, last) => {
       const move = (id, d) => ['UPDATE users SET division=? WHERE id=? AND league=? AND EXISTS(SELECT 1 FROM leagues WHERE code=? AND start=?)', [d, id, code, code, from]];

@@ -51,6 +51,18 @@ test('liga: dos personas, sin filtrar datos privados', async t => {
   for (const k of ['best', 'base', 'next', 'gain', 'bodyweight', 'uid-', 'date']) a.ok(!s.includes(k), k);
   await x('salir-liga', {}); a.equal((await y('estado')).d.people.length, 1);
 });
+test('varias ligas: crear dos, cambiar entre ellas y salir de una sin perder la otra', async t => {
+  const { login } = await setup(t), x = await login('alex'); await x.setup();
+  const A = (await x('liga', { name: 'Garaje', share: true })).d.league, r2 = await x('liga', { name: 'Oficina', share: true }), B = r2.d.league;
+  a.notEqual(A.code, B.code); a.equal(r2.d.league.name, 'Oficina', 'al crear, se mira la nueva'); a.deepEqual(r2.d.leagues.map(l => l.name), ['Garaje', 'Oficina']);
+  const v = await x('ver-liga', { code: A.code }); a.equal(v.status, 200); a.equal(v.d.league.code, A.code); a.equal((await x('estado')).d.league.code, A.code, 'se recuerda');
+  a.equal((await x('ver-liga', { code: 'NOEXISTE' })).status, 404);
+  const y = await login('marta'); await y.setup(); await y('unirse', { code: B.code, share: true }); const yA = await y('unirse', { code: A.code, share: true });
+  a.equal(yA.d.leagues.length, 2); a.equal(yA.d.people.length, 2);
+  const l = await x('salir-liga', { code: A.code }); a.equal(l.d.league.code, B.code, 'pasa a la otra'); a.deepEqual(l.d.leagues.map(x => x.code), [B.code]);
+  a.equal((await y('ver-liga', { code: A.code })).d.people.length, 1, 'la otra persona sigue en la primera');
+  await x('salir-liga', { code: B.code }); const e = (await x('estado')).d; a.equal(e.league, undefined); a.equal(e.leagues, undefined);
+});
 test('aviso de entreno nuevo: exige firma, actualiza y respeta borrados', async t => {
   const { f, base, login, app } = await setup(t), x = await login('alex'); await x.setup(); const before = squat(await x('estado'));
   const now = new Date().toISOString();

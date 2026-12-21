@@ -4,7 +4,7 @@ const { randomBytes, createHash } = require('node:crypto');
 require('./motor.js'); require('./rangos.js'); require('./piloto.js');
 const almacen = require('./almacen.js'), hevyClient = require('./hevy.js'), { reduce, localDate } = hevyClient, ejemplo = require('./ejemplo.js');
 const { addDays, evaluate, closeSeason, RULES } = Motor, { monday, rankOf, XP } = Rangos, KEEP_DAYS = 365;
-const FILES = { '/': 'app.html', '/demo': 'app.html', '/privacidad': 'privacidad.html', '/privacy': 'privacy.html', '/motor.js': 0, '/rangos.js': 0, '/estilo.css': 0, '/movimiento.js': 0, '/suelo.svg': 0, '/idioma.js': 0, '/compartir.js': 0, '/portada.jpg': 0, '/app.js': 0, '/invitacion.jpg': 0, '/invitar.js': 0, '/invitacion': 'invitacion.html', '/fotos.js': 0, '/fuentes/anybody.woff2': 0, '/fuentes/archivo.woff2': 0, '/fuentes/OFL-anybody.txt': 0, '/fuentes/OFL-archivo.txt': 0, '/404.html': 0 };
+const FILES = { '/': 'app.html', '/demo': 'app.html', '/privacidad': 'privacidad.html', '/privacy': 'privacy.html', '/motor.js': 0, '/rangos.js': 0, '/estilo.css': 0, '/movimiento.js': 0, '/suelo.svg': 0, '/idioma.js': 0, '/compartir.js': 0, '/portada.jpg': 0, '/app.js': 0, '/invitacion.jpg': 0, '/invitar.js': 0, '/invitacion': 'invitacion.html', '/fotos.js': 0, '/nombres.js': 0, '/fuentes/anybody.woff2': 0, '/fuentes/archivo.woff2': 0, '/fuentes/OFL-anybody.txt': 0, '/fuentes/OFL-archivo.txt': 0, '/404.html': 0 };
 // Dibujos de ejercicios: solo los que lista fotos.js, nunca otra ruta.
 require('./fotos.js'); const PHOTOS = new Set(globalThis.FOTOS.files), photo = p => { const m = p.match(/^\/ejercicios\/([a-z0-9-]+\.webp)$/); return m && PHOTOS.has(m[1]) ? m[1] : null; };
 const BADGE = new RegExp(`^/insignias/((?:${Rangos.RANKS.map(r => r.id).join('|')})-(?:128|640)\.webp)$`);
@@ -112,6 +112,7 @@ function create(cfg, now = () => new Date()) {
   }
   const result = (u, workouts, start, until) => evaluate({ bodyweight: u.bodyweight, table: u.tbl, workouts }, start, until);
 
+  const MAX_LEAGUES = 10;
   // Un solo cierre en curso por liga, aunque la abran varias personas a la vez.
   const due = l => l && daysBetween(l.start, today(l.tz)) >= RULES.days;
   async function rollover(code) { const l = await store.league(code); return due(l) ? locked('liga:' + code, 58000, () => closeDue(code)) : l; }
@@ -128,10 +129,11 @@ function create(cfg, now = () => new Date()) {
   // De los demás solo salen rangos y puntos: nunca kilos, peso corporal ni fechas.
   const publicResult = r => ({ level: r.level, rank: r.rank, improve: r.improve, steady: r.steady, points: r.points, review: r.review, lifts: r.lifts.map(({ lift, rank, level }) => ({ lift, rank, level: level === null ? null : Math.round(level * 20) / 20 })) });
   // over: perfil de prueba de la demo; no se guarda.
-  async function state(id, over) {
+  async function state(id, over, pick) {
     const me = { ...await store.user(id), ...over }, base = { me: { name: me.name, ready: !!me.bodyweight, bodyweight: me.bodyweight, table: me.tbl, goal: me.goal, unit: me.unit, gear: gearOf(me), synced: me.synced } };
     if (!me.bodyweight) return base;
-    const l = me.league ? await rollover(me.league) : null; if (me.league && !await store.user(id)) throw fail(401, 'Hevy se ha desconectado. Vuelve a entrar.');
+    const mine = await store.leaguesOf(id), want = mine.some(x => x.code === pick) ? pick : me.league, code = mine.some(x => x.code === want) ? want : mine[0]?.code ?? null;
+    const l = code ? await rollover(code) : null; if (code && !await store.user(id)) throw fail(401, 'Hevy se ha desconectado. Vuelve a entrar.');
     const workouts = await store.workouts(id), streak = await settle(id, me, workouts), day = today(me.tz), mon = monday(day);
     const [log, weeks, plan, changes] = await Promise.all([store.xp(id), store.weeks(id), advice(me, workouts), store.changes(id)]), wk = weeks.find(w => w.monday === mon);
     const total = log.reduce((a, x) => a + x.amount, 0), rank = rankOf(total), reached = []; let sum = 0;
@@ -147,7 +149,7 @@ function create(cfg, now = () => new Date()) {
       id: 'p' + i, me: u.id === id, name: u.name, badge: rankOf(xp).i,
       weeks: Array.from({ length: week }, (_, w) => publicResult(result(u, list, l.start, w + 1 === week ? lday : addDays(l.start, w * 7 + 6)))),
     }; }));
-    return { ...out, people, league: { week, code: l.code, name: l.name, ends: addDays(l.start, RULES.days - 1), last: JSON.parse(l.last || 'null'), link: `${cfg.baseUrl}/unirse/${l.code}` } };
+    return { ...out, people, leagues: mine, league: { week, code: l.code, name: l.name, ends: addDays(l.start, RULES.days - 1), last: JSON.parse(l.last || 'null'), link: `${cfg.baseUrl}/unirse/${l.code}` } };
   }
 
   const text = (v, max) => typeof v === 'string' ? v.replace(/[\p{C}]/gu, '').trim().slice(0, max) : '';
@@ -197,6 +199,7 @@ function create(cfg, now = () => new Date()) {
     async liga(u, b) {
       ready(u); const name = text(b.name, 40); if (!name) throw fail(400, 'Ponle nombre a la liga.');
       if (b.share !== true) throw fail(400, 'Acepta compartir tu nombre, tu insignia y tus puntos para entrar en una liga.');
+      if ((await store.leaguesOf(u.id)).length >= MAX_LEAGUES) throw fail(409, 'Ya estás en 10 ligas. Sal de alguna para crear otra.');
       const code = Array.from(randomBytes(8), x => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x % 32]).join('');
       await store.createLeague({ code, name, start: monday(today(u.tz)), tz: u.tz }); await store.join(u.id, code);
     },
@@ -204,11 +207,13 @@ function create(cfg, now = () => new Date()) {
       ready(u); const code = text(b.code, 20).toUpperCase();
       if (!await store.league(code)) throw fail(404, 'No existe ninguna liga con ese código.');
       if (b.share !== true) throw fail(400, 'Acepta compartir tu nombre, tu insignia y tus puntos para entrar en una liga.');
-      if (u.league === code) return;
+      const mine = await store.leaguesOf(u.id); if (mine.some(x => x.code === code)) return store.pick(u.id, code);
+      if (mine.length >= MAX_LEAGUES) throw fail(409, 'Ya estás en 10 ligas. Sal de alguna para unirte a otra.');
       if ((await store.members(code)).length >= 20) throw fail(409, 'Esta liga ya tiene 20 personas.');
       await store.join(u.id, code);
     },
-    'salir-liga': u => store.leave(u.id),
+    'salir-liga': (u, b) => store.leave(u.id, typeof b.code === 'string' ? b.code : u.league),
+    async 'ver-liga'(u, b) { const code = text(b.code, 20).toUpperCase(); if (!(await store.leaguesOf(u.id)).some(x => x.code === code)) throw fail(404, 'No estás en esa liga.'); await store.pick(u.id, code); },
     borrar: u => store.remove(u.id),
   };
 
@@ -281,13 +286,13 @@ function create(cfg, now = () => new Date()) {
     const day = today('Europe/Madrid'), lang = b.lang === 'en' ? 'en' : 'es';
     if (samples[lang]?.day !== day) samples[lang] = { day, app: sampleFor(lang, day).catch(e => { delete samples[lang]; throw e; }) };
     const app = await samples[lang].app, p = b.profile && typeof b.profile === 'object' ? readProfile(b.profile, await app.store.user('alex')) : null;
-    return { ...await app.state('alex', p && { bodyweight: p.bodyweight, tbl: p.table, goal: p.goal, unit: p.unit, gear: p.gear }), demo: true };
+    return { ...await app.state('alex', p && { bodyweight: p.bodyweight, tbl: p.table, goal: p.goal, unit: p.unit, gear: p.gear }, typeof b.liga === 'string' ? b.liga : null), demo: true };
   }
   // Repaso diario, los más atrasados primero: recoge ediciones y borrados, y detecta cuentas desconectadas.
   async function sweep(ms = Infinity) {
     const end = Date.now() + ms, leagues = new Set();
-    await each(await store.stale(new Date(now() - 20 * 36e5).toISOString()), 5, async u => { if (Date.now() > end) return; if (u.league) leagues.add(u.league); await sync(u.id).catch(() => {}); });
-    for (const l of leagues) if (Date.now() < end) await rollover(l).catch(e => console.error(e));
+    await each(await store.stale(new Date(now() - 20 * 36e5).toISOString()), 5, async u => { if (Date.now() > end) return; await sync(u.id).catch(() => {}); });
+    for (const l of await store.codes()) if (Date.now() < end) await rollover(l).catch(e => console.error(e));
   }
   return { store, sync, state, settle, handle, sweep, close: () => { for (const a of opened) a.close(); return store.close(); } };
 }

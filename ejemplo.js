@@ -12,7 +12,7 @@ const ALEX = [
   ['Tirón', [['deadlift', 130, [5, 8], 5, 2], ['row', 70, [6, 10], 5, 4], ['pull', null, [6, 10], 9, 4], ['curl', 14, [8, 12], 5, 2, true]]],
   ['Pierna', [['squat', 107.5, [5, 8], 4, 4], ['legpress', 160, [10, 12], 4, 1], ['legcurl', 45, [10, 12], 5, 3], ['plank', null, [0, 0], 1, 0]]],
 ];
-const EN = { 'Press de banca (barra)': 'Bench Press (Barbell)', 'Press militar (barra)': 'Overhead Press (Barbell)', 'Peso muerto (barra)': 'Deadlift (Barbell)', 'Remo con barra': 'Bent Over Row (Barbell)', 'Sentadilla (barra)': 'Squat (Barbell)', 'Press inclinado (mancuernas)': 'Incline Bench Press (Dumbbell)', 'Fondos en paralelas': 'Triceps Dip', 'Extensión de tríceps (polea)': 'Triceps Pushdown (Cable)', 'Dominadas': 'Pull Up', 'Curl de bíceps (mancuernas)': 'Bicep Curl (Dumbbell)', 'Prensa de piernas': 'Leg Press', 'Curl femoral (máquina)': 'Lying Leg Curl (Machine)', 'Plancha': 'Plank', 'Empuje': 'Push', 'Tirón': 'Pull', 'Pierna': 'Legs', 'Los del garaje': 'The Garage Crew', 'Álex': 'Alex', 'Lucía': 'Lucia' };
+const EN = { 'La oficina': 'The office', 'Press de banca (barra)': 'Bench Press (Barbell)', 'Press militar (barra)': 'Overhead Press (Barbell)', 'Peso muerto (barra)': 'Deadlift (Barbell)', 'Remo con barra': 'Bent Over Row (Barbell)', 'Sentadilla (barra)': 'Squat (Barbell)', 'Press inclinado (mancuernas)': 'Incline Bench Press (Dumbbell)', 'Fondos en paralelas': 'Triceps Dip', 'Extensión de tríceps (polea)': 'Triceps Pushdown (Cable)', 'Dominadas': 'Pull Up', 'Curl de bíceps (mancuernas)': 'Bicep Curl (Dumbbell)', 'Prensa de piernas': 'Leg Press', 'Curl femoral (máquina)': 'Lying Leg Curl (Machine)', 'Plancha': 'Plank', 'Empuje': 'Push', 'Tirón': 'Pull', 'Pierna': 'Legs', 'Los del garaje': 'The Garage Crew', 'Álex': 'Alex', 'Lucía': 'Lucia' };
 const AMIGOS = [['marta', 'Marta', 'mujer', 62, [95, 57.5, 115, 37.5, 55], 3], ['dani', 'Dani', 'hombre', 92, [172.5, 130, 205, 80, 112.5], 7], ['lucia', 'Lucía', 'mujer', 58, [42.5, 25, 55, 17.5, 25], 2], ['iker', 'Iker', 'hombre', 70, [70, 50, 90, 32.5, 47.5], 2], ['noa', 'Noa', 'mujer', 66, [132.5, 80, 155, 55, 75], 8]];
 const FIVE = ['squat', 'bench', 'deadlift', 'press', 'row'];
 const amigo = ([, , , , kg, pace]) => [['A', [0, 1, 4]], ['B', [2, 3, 1]]].map(([t, i]) => [t, i.map(k => [FIVE[k], kg[k], [5, 8], pace, pace - 1])]);
@@ -56,5 +56,9 @@ async function seed(store, day, lang = 'es') {
     await store.putWorkouts(p.id, over(p.workouts).map(w => reduce(w, 'Europe/Madrid')));
     await store.putTemplates(p.id, templates); await store.putRoutines(p.id, over(p.routines)); await store.synced(p.id, day + 'T09:00:00Z'); await store.join(p.id, 'GARAJE24');
   }
+  // Segunda liga de la demo, para enseñar que se puede estar en varias. Álex sigue mirando la del garaje.
+  await store.createLeague({ code: 'OFICINA1', name: tr('La oficina'), start, tz: 'Europe/Madrid' });
+  for (const p of people(day).filter((_, i) => i === 0 || i % 2)) await store.join(p.id, 'OFICINA1');
+  await store.pick('alex', 'GARAJE24');
 }
 module.exports = { people, templates, seed };
