@@ -11,6 +11,6 @@ export default async (request, context) => {
   return new Response(r.body, { status: r.status, headers });
 };
 export const config = {
-  path: ['/api/*', '/entrar', '/oauth/callback', '/hevy-webhook'],
+  path: ['/api/*', '/entrar', '/oauth/callback', '/oauth/continuar', '/hevy-webhook'],
   rateLimit: { windowLimit: 120, windowSize: 60, aggregateBy: ['ip', 'domain'] },
 };

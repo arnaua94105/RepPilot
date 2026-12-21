@@ -1,6 +1,6 @@
 // Servidor de REP PILOT. Uso: node servidor.js (lee la configuración de .env)
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http');
-const { randomBytes, createHash } = require('node:crypto');
+const { randomBytes, createHash, createHmac, timingSafeEqual } = require('node:crypto');
 require('./motor.js'); require('./rangos.js'); require('./piloto.js');
 const almacen = require('./almacen.js'), hevyClient = require('./hevy.js'), { reduce, localDate } = hevyClient, ejemplo = require('./ejemplo.js');
 const { addDays, evaluate, closeSeason, RULES } = Motor, { monday, rankOf, XP } = Rangos, KEEP_DAYS = 365;
@@ -219,6 +219,22 @@ function create(cfg, now = () => new Date()) {
 
   const cookies = req => Object.fromEntries((req.headers.cookie || '').split(/;\s*/).filter(Boolean).map(c => { const i = c.indexOf('='); return [c.slice(0, i), c.slice(i + 1)]; }));
   const cookie = (k, v, age) => `${k}=${v}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${secure}`;
+  // Vales firmados y con caducidad: «s» para el state de Hevy, «t» para confirmar la entrada. Así no dependen solo de la cookie,
+  // que se pierde si Hevy (por ejemplo, su app en iPhone) devuelve a otro navegador distinto del que empezó.
+  const sign = b => createHmac('sha256', Buffer.from(cfg.key, 'hex')).update('rep-pilot-oauth:' + b).digest('base64url');
+  const voucher = (...p) => { const b = [...p, Date.now().toString(36)].join('.'); return b + '.' + sign(b); };
+  const redeem = (v, kind, ms = 600000) => {
+    const i = (v = String(v || '')).lastIndexOf('.'), b = v.slice(0, i), h = Buffer.from(v.slice(i + 1)), ok = Buffer.from(sign(b)), p = b.split('.'), at = parseInt(p.at(-1), 36);
+    return i > 0 && h.length === ok.length && timingSafeEqual(h, ok) && p[0] === kind && Date.now() - at <= ms && at - Date.now() < 60000 ? p.slice(1, -1) : null;
+  };
+  const html = d => d.replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
+  const WORDS = {
+    es: { t: 'Confirma tu cuenta', h: n => `Vas a entrar como <b>${n}</b>`, p: 'Has vuelto de Hevy en otro navegador. Comprueba que este es tu nombre de Hevy antes de seguir.', y: 'Sí, entrar', n: 'No soy yo' },
+    en: { t: 'Confirm your account', h: n => `You’re signing in as <b>${n}</b>`, p: 'You came back from Hevy in a different browser. Check this is your Hevy name before you continue.', y: 'Yes, sign in', n: 'That’s not me' },
+  };
+  const confirmPage = (name, v, lang) => { const w = WORDS[lang]; return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${w.t} · REP PILOT</title>
+<style>@font-face{font-family:Archivo;src:url(/fuentes/archivo.woff2) format("woff2");font-weight:400 700}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#080b0a;color:#f5f7f6;font:17px/1.5 Archivo,system-ui,sans-serif;padding:24px;box-sizing:border-box}main{max-width:420px;width:100%}.brand{font-weight:700;letter-spacing:.02em;color:#c2ccc7;margin:0 0 28px}h1{font-size:28px;line-height:1.2;margin:0 0 12px;font-weight:600}h1 b{color:#00e887}p{color:#c2ccc7;margin:0 0 28px}form{display:flex;flex-wrap:wrap;gap:12px}button,a{font:inherit;font-weight:700;border-radius:12px;padding:14px 22px;text-decoration:none;cursor:pointer}button{background:#00e887;color:#04140c;border:0}a{color:#f5f7f6;border:1px solid #24302b}</style></head>
+<body><main><p class="brand">REP PILOT</p><h1>${w.h(html(name))}</h1><p>${w.p}</p><form method="post" action="/oauth/continuar"><input type="hidden" name="v" value="${html(v)}"><button>${w.y}</button><a href="/">${w.n}</a></form></main></body></html>`; };
 
   // Recibe { method, url, headers, body() } y devuelve { status, headers, body }. Lo usan el servidor de este archivo y Netlify.
   async function route(req) {
@@ -230,15 +246,19 @@ function create(cfg, now = () => new Date()) {
       if (p === '/api/demo') return send(200, await demo({}));
       if (p === '/entrar') {
         if (cfg.ready === false) return go('/?error=pendiente');
-        const s = randomBytes(24).toString('base64url'), inv = (url.searchParams.get('unirse') || '').replace(/[^A-Z0-9]/gi, '').slice(0, 8);
-        return go(hevy.authorizeUrl(s), cookie('acceso', s + '.' + inv, 600));
+        const inv = (url.searchParams.get('unirse') || '').replace(/[^A-Z0-9]/gi, '').slice(0, 8), s = voucher('s', randomBytes(18).toString('base64url'), inv);
+        return go(hevy.authorizeUrl(s), cookie('acceso', s, 600));
       }
       if (p === '/oauth/callback') {
-        const [s, inv] = (jar.acceso || '').split('.'), q = url.searchParams, clear = cookie('acceso', '', 0);
-        if (!s || q.get('state') !== s) return go('/?error=sesion', clear);
+        const q = url.searchParams, st = q.get('state') || '', ok = redeem(st, 's'), clear = cookie('acceso', '', 0), inv = ok?.[1] || '';
+        if (!ok) return go('/?error=sesion', clear);
         if (!q.get('code')) return go('/?error=rechazado', clear);
         let t; try { t = await hevy.exchange(q.get('code')); if (!t.user_id) throw 0; } catch { return go('/?error=hevy', clear); }
         await store.connect(t);
+        // Vuelve al mismo navegador: entra directamente. Si no, pide confirmar viendo el nombre de Hevy, para que nadie
+        // pueda colarte en su cuenta con un enlace preparado.
+        if (jar.acceso !== st) { const lang = /^es\b/i.test(req.headers['accept-language'] || '') ? 'es' : 'en';
+          return { status: 200, headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store', 'set-cookie': clear }, body: confirmPage(t.username || 'Hevy', voucher('t', String(t.user_id), inv), lang) }; }
         return go(inv ? '/?unirse=' + inv : '/', [clear, cookie('sesion', await store.newSession(String(t.user_id)), 30 * 86400)]);
       }
       if (p === '/api/estado') {
@@ -252,6 +272,12 @@ function create(cfg, now = () => new Date()) {
       // Responde ya (Hevy espera 5 segundos como máximo) y sigue después.
       req.later(newWorkout(m).catch(e => console.error('Aviso sin procesar; lo recogerá la próxima sincronización:', e.message)));
       return send(200, {});
+    }
+    if (req.method === 'POST' && p === '/oauth/continuar') {
+      if (req.headers.origin !== new URL(cfg.baseUrl).origin) throw fail(403, 'Petición no permitida.');
+      const ok = redeem(new URLSearchParams((await req.body()).toString()).get('v'), 't'), id = ok?.[0], inv = ok?.[1] || '';
+      if (!ok || !await store.user(id)) return go('/?error=sesion');
+      return { ...go(inv ? '/?unirse=' + inv : '/', cookie('sesion', await store.newSession(id), 30 * 86400)), status: 303 };
     }
     if (req.method === 'POST' && p.startsWith('/api/')) {
       if (req.headers.origin !== new URL(cfg.baseUrl).origin || !(req.headers['content-type'] || '').startsWith('application/json')) throw fail(403, 'Petición no permitida.');
@@ -298,7 +324,7 @@ function create(cfg, now = () => new Date()) {
 }
 
 const headers = base => ({
-  'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+  'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin',
   'content-security-policy': "default-src 'self'; img-src 'self' https: data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()', 'cross-origin-opener-policy': 'same-origin', 'x-frame-options': 'DENY',
   ...(base.startsWith('https') && { 'strict-transport-security': 'max-age=31536000' }),

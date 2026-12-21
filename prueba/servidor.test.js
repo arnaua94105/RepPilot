@@ -97,6 +97,21 @@ test('cierre automatico de temporada con ganador y una sola clasificacion', asyn
   a.equal(r.league.ends, addDays(d.league.ends, 28));
   a.ok(r.league.last === null || f.list.some(p => p.name === r.league.last.first), 'sin puntos no hay ganador; si lo hay, es de la liga'); a.deepEqual(s.league, r.league);
 });
+test('iPhone: si Hevy vuelve a otro navegador, se confirma la cuenta y se entra sin la cookie', async t => {
+  const { f, base, tick } = await setup(t), start = await fetch(base + '/entrar?unirse=ABC234', { redirect: 'manual' });
+  const href = (await (await fetch(start.headers.get('location'))).text()).match(/href="([^"]*code=c-marta[^"]*)"/)[1].replaceAll('&amp;', '&');
+  const back = await fetch(href, { redirect: 'manual', headers: { 'accept-language': 'es-ES,es;q=0.9' } }); // sin la cookie «acceso»
+  a.equal(back.status, 200); const page = await back.text(); a.match(page, /Vas a entrar como <b>Marta<\/b>/); a.ok(!back.headers.getSetCookie().some(c => c.startsWith('sesion=')), 'no entra sin confirmar');
+  const v = page.match(/name="v" value="([^"]+)"/)[1], post = (val, origin = base) => fetch(base + '/oauth/continuar', { method: 'POST', redirect: 'manual', headers: { origin, 'content-type': 'application/x-www-form-urlencoded' }, body: 'v=' + encodeURIComponent(val) });
+  a.equal((await post(v, 'https://malo.example')).status, 403, 'otra web no puede enviar el formulario');
+  a.match((await post(v.slice(0, -2) + 'xx')).headers.get('location'), /error=sesion/, 'vale manipulado');
+  a.match((await post(v.replace(/^t\./, 's.'))).headers.get('location'), /error=sesion/, 'un state no sirve como vale de entrada');
+  const ok = await post(v); a.equal(ok.status, 303); a.equal(ok.headers.get('location'), '/?unirse=ABC234'); const ses = ok.headers.getSetCookie().find(c => c.startsWith('sesion=')).split(';')[0];
+  a.equal((await fetch(base + '/api/estado', { headers: { cookie: ses } })).status, 200);
+  a.match((await fetch(base + '/oauth/callback?code=c-marta&state=' + encodeURIComponent(v), { redirect: 'manual' })).headers.get('location'), /error=sesion/, 'un vale de entrada no sirve como state');
+  const old = Date.now; Date.now = () => old() + 11 * 60000; try { a.match((await post(v)).headers.get('location'), /error=sesion/, 'caduca a los 10 minutos'); } finally { Date.now = old; }
+  const en = await fetch(href.replace('c-marta', 'c-alex'), { redirect: 'manual', headers: { 'accept-language': 'en-US' } }); a.match(await en.text(), /signing in as <b>Álex<\/b>/);
+});
 test('seguridad: origen, sesion, estado OAuth, archivos y borrado', async t => {
   const { login, base, app } = await setup(t), x = await login('alex'); await x.setup();
   a.equal((await x('borrar', {}, { origin: 'https://malo.example' })).status, 403); a.equal((await fetch(base + '/api/estado')).status, 401);
