@@ -43,7 +43,7 @@ test('mancuernas ligeras, ayuda, peso corporal y libras', () => {
   const lb = R(full(165 * Piloto.LB), { unit: 'lb' }); a.ok(Math.abs(lb.sets[0].kg / Piloto.LB - 170) < .01);
 });
 test('solo recomienda pesos que se pueden montar con los discos que hay', () => {
-  const full = kg => [W('2026-12-10', three(kg, 12)), W('2026-12-17', three(kg, 12))], big = { bar: 20, plates: [20, 10, 5, 2.5] }, up = (kg, gear) => R(full(kg), { gear }).sets[0].kg;
+  const full = kg => [W('2026-12-10', three(kg, 12)), W('2026-12-17', three(kg, 12))], big = { bar: 20, plates: [20, 10, 5, 2.5] }, up = (kg, gear) => R(full(kg), { gear, x: X({ sets: [0, 1, 2].map(() => ({ type: 'normal', weight_kg: kg, reps: null, rep_range: { start: 8, end: 12 } })) }) }).sets[0].kg;
   a.equal(up(80), 82.5); a.equal(up(80, big), 85); a.equal(up(77.5, big), 80); a.equal(R(full(80), { gear: big }).step, 5);
   const stall = ['2026-11-26', '2026-12-03', '2026-12-10', '2026-12-17'].map(d => W(d, three(80, 9))); a.equal(R(stall, { gear: big }).sets[0].kg, 70);
   const bar = ['2026-11-26', '2026-12-03', '2026-12-10', '2026-12-17'].map(d => W(d, three(20, 9))); a.equal(R(bar).code, 'floor'); a.equal(R(bar).sets[0].kg, 20);
@@ -53,6 +53,27 @@ test('aciertos: cuenta solo las subidas que tocaban, con lo que se sabia ese dia
   const day = i => addDays('2026-10-01', i * 4), log = [[75, 12], [75, 12], [77.5, 8], [77.5, 12], [80, 6], [80, 12], [90, 8], [90, 9]], ws = log.map(([kg, n], i) => W(day(i), three(kg, n))), card = () => ({ type: 'weight_reps', equipment: 'barbell' });
   const c = Piloto.check([{ id: 'R', exercises: [X()] }], ws, { unit: 'kg', card }); a.deepEqual(c.list.map(x => [x.kg, x.ok]), [[80, false], [77.5, true]]); a.equal(c.n, 2); a.equal(c.ok, 1);
   a.equal(Piloto.check([{ id: 'R', exercises: [X()] }], ws.slice(0, 2), { unit: 'kg', card }).n, 0);
+});
+// Rutina con una serie por fila: [kg, reps fijas] o [kg, [mín, máx]].
+const RX = rows => X({ sets: rows.map(([kg, r]) => ({ type: 'normal', weight_kg: kg, reps: Array.isArray(r) ? null : r, rep_range: Array.isArray(r) ? { start: r[0], end: r[1] } : null })) });
+const KR = r => r.sets.map(s => [s.kg, s.reps]);
+test('top set + back-off: cada grupo de peso progresa por su cuenta y con su propio rango', () => {
+  const x = RX([[100, [4, 6]], [80, [8, 10]], [80, [8, 10]]]), prev = W('2026-12-10', [S(100, 5), S(80, 9), S(80, 9)]);
+  const part = R([prev, W('2026-12-17', [S(100, 6), S(80, 9), S(80, 8)])], { x });
+  a.equal(part.code, 'part'); a.deepEqual(KR(part), [[102.5, 4], [80, 10], [80, 9]], 'sube solo el top set; los back-off no se igualan');
+  const all = R([prev, W('2026-12-17', [S(100, 6), S(80, 10), S(80, 10)])], { x });
+  a.equal(all.action, 'up'); a.deepEqual(KR(all), [[102.5, 4], [82.5, 8], [82.5, 8]], 'cada serie vuelve al mínimo de su propio rango');
+  const straight = R([W('2026-12-10', three(75, 10)), W('2026-12-17', three(75, [12, 12, 11]))]);
+  a.equal(straight.action, 'reps', 'series iguales: no sube una sola'); a.ok(straight.sets.every(s => s.kg === 75));
+});
+test('sin saltos bruscos: como mucho un 10 % por serie sobre la rutina', () => {
+  const x = RX([[50, 8], [50, 8]]), r = R([W('2026-12-10', [S(65, 7), S(65, 7)]), W('2026-12-17', [S(65, 7), S(65, 7)])], { x });
+  a.equal(r.code, 'cap'); a.deepEqual(KR(r), [[55, 8], [55, 8]], 'de 50 a 55, no a 65');
+  a.ok(r.sets.every(s => s.kg <= 50 * 1.1 + 1e-9));
+});
+test('no copia la serie 1 cuando falta la 2: esa se queda como en la rutina', () => {
+  const x = RX([[50, 8], [50, 8]]), r = R([W('2026-12-10', [S(50, 8), S(50, 8)]), W('2026-12-17', [S(52.5, 7)])], { x });
+  a.equal(r.code, 'sets'); a.deepEqual(KR(r), [[52.5, 8], [50, 8]]);
 });
 test('un peso nunca queda por debajo de cero', () => { const r = R([W('2026-12-10', three(2.5, 3)), W('2026-12-17', three(2.5, 3))]); a.ok(r.sets.every(s => s.kg > 0)); });
 test('siguiente rutina: la que lleva mas tiempo sin hacerse', () => {

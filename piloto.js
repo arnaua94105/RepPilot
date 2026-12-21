@@ -41,34 +41,49 @@
     // Con barra, solo pesos que se puedan montar con los discos que hay.
     const fit = (k, up) => { const n = (k / u - bar) / jump; return !onBar || n < 0 ? k : (bar + jump * (up ? Math.ceil(n - .02) : Math.floor(n + .02))) * u; };
     const down = (k, v) => onBar && k / u >= bar - .02 ? Math.max(bar * u, fit(v, false)) : v, next = k => fit(k + least * u, true);
-    const at = i => last.sets[Math.min(i, last.sets.length - 1)], kgNow = plan.map((_, i) => at(i).weight_kg ?? null);
+    // Cada serie se compara con la misma serie del último entreno. Si no se hizo, no se inventa: se queda lo que pone la rutina.
+    const got = i => last.sets[i], miss = i => !got(i), kgNow = plan.map((p, i) => got(i) ? got(i).weight_kg ?? null : p.weight_kg ?? null);
+    const rng = i => { const p = plan[i]; return p.rep_range?.start && p.rep_range?.end ? [p.rep_range.start, p.rep_range.end] : p.reps ? [p.reps, p.reps] : [lo, hi]; }, L = i => rng(i)[0], H = i => rng(i)[1];
+    const reached = i => !miss(i) && got(i).reps >= H(i);
     const gap = daysBetween(last.date, today), cmp = compare(last, hist[1]), trend = cmp > 0 ? 'sube' : cmp < 0 ? 'baja' : 'igual';
     const recent = hist.filter(s => daysBetween(s.date, today) <= 56).length;
     const confidence = recent >= 5 && gap <= 14 ? 'alta' : recent >= 3 && gap <= 21 ? 'media' : 'baja';
-    const done = last.sets.length >= n, full = done && last.sets.slice(0, n).every(s => s.reps >= hi), low = sum(last.sets.map(s => s.reps)) / last.sets.length < lo - .5;
+    const done = last.sets.length >= n, full = done && plan.every((_, i) => reached(i)), low = sum(plan.map((_, i) => miss(i) ? 0 : got(i).reps - L(i))) / Math.min(n, last.sets.length) < -.5;
     const rpe = last.sets.map(s => s.rpe).filter(Boolean), hard = rpe.length && sum(rpe) / rpe.length >= RULES.hardRpe, wasFull = hist[1].sets.length >= n && hist[1].sets.slice(0, n).every(s => s.reps >= hi) && top(hist[1]) === top(last);
     const tail = hist.slice(0, RULES.stall), before = hist[RULES.stall], stuck = !!before && tail.every(s => top(s) === top(before) && compare(s, before) <= 0);
-    const change = f => kgNow.map(k => k === null ? null : clean(Math.max(0, f(k))));
+    const change = f => kgNow.map((k, i) => k === null || miss(i) ? k : clean(Math.max(0, f(k))));
     // Con muy poco peso ya no se puede bajar un escalón: se mantiene.
-    const ease = k => assisted ? k + step : k <= step ? k : down(k, Math.max(step, Math.min(k - step, round(k * RULES.deload, step)))), less = k => assisted ? k + step : k <= step ? k : down(k, k - step), target = i => Math.min(hi, Math.max(lo, at(i).reps + 1));
-    const out = (action, code, why, kg, rp, options) => ({ ...base, action, code, why, options: options || null, range: [lo, hi], guessed: !ranged && !fixed, sets: plan.map((s, i) => ({ kg: kg[i], reps: typeof rp === 'function' ? rp(i) : rp })), last, trend, confidence, step: clean(step), history: hist.slice(0, RULES.history).map(s => ({ date: s.date, kg: top(s), reps: reps(s) })) });
+    const ease = k => assisted ? k + step : k <= step ? k : down(k, Math.max(step, Math.min(k - step, round(k * RULES.deload, step)))), less = k => assisted ? k + step : k <= step ? k : down(k, k - step), target = i => miss(i) ? L(i) : Math.min(H(i), Math.max(L(i), got(i).reps + 1));
+    const limit = w => Math.max(next(w), onBar ? fit(w * (1 + RULES.bigStep), false) : Math.floor(w * (1 + RULES.bigStep) / (least * u) + 1e-9) * least * u);
+    const out = (action, code, why, kg, rp, options) => {
+      let capped = 0; const sets = plan.map((p, i) => {
+        const w = p.weight_kg, r = miss(i) ? p.reps ?? L(i) : typeof rp === 'function' ? rp(i) : rp;
+        if (!assisted && w > 0 && kg[i] > w + .01 && kg[i] > limit(w) + .01) { capped++; return { kg: clean(limit(w)), reps: L(i) }; }
+        return { kg: kg[i], reps: r };
+      });
+      if (capped) [action, code, why] = ['up', 'cap', m`Tu último entreno fue bastante más pesado que lo que pone tu rutina. Para no dar un salto brusco, cada serie sube como mucho un 10 %: la técnica primero.`];
+      return { ...base, action, code, why, options: options || null, range: [lo, hi], guessed: !ranged && !fixed, sets, last, trend, confidence, step: clean(step), history: hist.slice(0, RULES.history).map(s => ({ date: s.date, kg: top(s), reps: reps(s) })) };
+    };
 
-    const floor = onBar && loaded && Math.abs(Math.max(...kgNow) / u - bar) < .05, empty = () => out('hold', 'floor', m`Tocaría bajar el peso, pero ya estás con la barra vacía. Repite con menos repeticiones y cuida la técnica.`, kgNow, lo);
-    if (gap > RULES.longBreak) return loaded && !floor ? out('down', 'break', m`Han pasado ${Math.floor(gap / 7)} semanas desde la última vez. Vuelve con algo menos de carga y recupera el ritmo.`, change(ease), lo) : out('hold', 'break', m`Han pasado ${Math.floor(gap / 7)} semanas desde la última vez. Empieza por el mínimo del rango.`, kgNow, lo);
-    if (!done) return out('hold', 'sets', m`La última vez hiciste ${last.sets.length} de ${n} series. Completa todas con el mismo peso antes de subir.`, kgNow, target);
+    const floor = onBar && loaded && Math.abs(Math.max(...kgNow) / u - bar) < .05, empty = () => out('hold', 'floor', m`Tocaría bajar el peso, pero ya estás con la barra vacía. Repite con menos repeticiones y cuida la técnica.`, kgNow, L);
+    if (gap > RULES.longBreak) return loaded && !floor ? out('down', 'break', m`Han pasado ${Math.floor(gap / 7)} semanas desde la última vez. Vuelve con algo menos de carga y recupera el ritmo.`, change(ease), L) : out('hold', 'break', m`Han pasado ${Math.floor(gap / 7)} semanas desde la última vez. Empieza por el mínimo del rango.`, kgNow, L);
+    if (!done) return out('hold', 'sets', m`La última vez hiciste ${last.sets.length} de ${n} series. Repite las que hiciste; en las que faltan dejamos lo que pone tu rutina. Completa todas antes de subir.`, kgNow, target);
     if (full && loaded) {
-      if (hard && !wasFull) return out('hold', 'rpe', m`Llegaste a ${hi} repeticiones en todas las series, pero casi al límite (RPE ${Math.round(sum(rpe) / rpe.length * 10) / 10}). Repítelo una vez y después sube.`, kgNow, hi);
-      const heavy = Math.max(...kgNow), tooBig = !/^bodyweight/.test(type) && (assisted ? step : next(heavy) - heavy) / heavy > RULES.bigStep, extra = last.sets.slice(0, n).every(s => s.reps >= hi + 2);
-      if (tooBig && !extra) return out('reps', 'bigstep', m`El siguiente salto de peso es mayor del 10 %. Llega antes a ${hi + 2} repeticiones en todas las series.`, kgNow, hi + 2);
-      return out('up', 'full', assisted ? m`Completaste las ${n} series con ${hi} repeticiones o más. Toca quitar ayuda y empezar en ${lo}.` : lo < hi ? m`Completaste las ${n} series con ${hi} repeticiones o más. Toca subir el peso y volver a ${lo}.` : m`Completaste las ${n} series con ${hi} repeticiones o más. Toca subir el peso.`, change(k => assisted ? k - step : next(k)), lo);
+      if (hard && !wasFull) return out('hold', 'rpe', m`Llegaste a ${hi} repeticiones en todas las series, pero casi al límite (RPE ${Math.round(sum(rpe) / rpe.length * 10) / 10}). Repítelo una vez y después sube.`, kgNow, H);
+      const heavy = Math.max(...kgNow), tooBig = !/^bodyweight/.test(type) && (assisted ? step : next(heavy) - heavy) / heavy > RULES.bigStep, extra = plan.every((_, i) => got(i).reps >= H(i) + 2);
+      if (tooBig && !extra) return out('reps', 'bigstep', m`El siguiente salto de peso es mayor del 10 %. Llega antes a ${hi + 2} repeticiones en todas las series.`, kgNow, i => H(i) + 2);
+      return out('up', 'full', assisted ? m`Completaste las ${n} series con ${hi} repeticiones o más. Toca quitar ayuda y empezar en ${lo}.` : lo < hi ? m`Completaste las ${n} series con ${hi} repeticiones o más. Toca subir el peso y volver a ${lo}.` : m`Completaste las ${n} series con ${hi} repeticiones o más. Toca subir el peso.`, change(k => assisted ? k - step : next(k)), L);
     }
-    if (full) return out('reps', 'bodyweight', m`Completaste las ${n} series con ${hi} repeticiones. Sin peso que subir, busca una repetición más en cada una.`, kgNow, i => at(i).reps + 1);
-    if (cmp < 0 && hist[2] && compare(hist[1], hist[2]) < 0 && loaded) return floor ? empty() : out('down', 'drop2', m`Llevas dos entrenos seguidos bajando. Quita un 10 % y recupera desde ahí.`, change(ease), hi);
+    if (full) return out('reps', 'bodyweight', m`Completaste las ${n} series con ${hi} repeticiones. Sin peso que subir, busca una repetición más en cada una.`, kgNow, i => got(i).reps + 1);
+    if (cmp < 0 && hist[2] && compare(hist[1], hist[2]) < 0 && loaded) return floor ? empty() : out('down', 'drop2', m`Llevas dos entrenos seguidos bajando. Quita un 10 % y recupera desde ahí.`, change(ease), H);
     // Un mal día: mismo peso y, como objetivo, volver a las repeticiones del entreno anterior si fue con ese mismo peso.
-    const was = i => { const s = hist[1].sets[Math.min(i, hist[1].sets.length - 1)]; return Math.abs((s.weight_kg || 0) - (at(i).weight_kg || 0)) < .01 ? Math.max(s.reps, at(i).reps) : at(i).reps; };
-    if (cmp < 0) return out('hold', 'drop', m`Rendiste menos que la vez anterior. Un mal día es normal: repite el peso e intenta volver a las repeticiones de antes.`, kgNow, i => Math.max(lo, Math.min(hi, was(i))));
-    if (stuck && loaded) return floor ? empty() : out('down', 'stall', m`Llevas ${RULES.stall + 1} entrenos sin mejorar con este peso. Baja un 10 % y vuelve a subir.`, change(ease), hi, ['Añadir una serie con el mismo peso', 'Cambiar el rango de repeticiones unas semanas', 'Descansar más entre series']);
-    if (low && loaded) return floor ? empty() : out('down', 'low', m`Te quedaste por debajo de ${lo} repeticiones. Con un poco menos de peso trabajarás dentro del rango.`, change(less), lo);
+    const was = i => { const s = hist[1].sets[i], g = got(i); return !g ? L(i) : s && Math.abs((s.weight_kg || 0) - (g.weight_kg || 0)) < .01 ? Math.max(s.reps, g.reps) : g.reps; };
+    if (cmp < 0) return out('hold', 'drop', m`Rendiste menos que la vez anterior. Un mal día es normal: repite el peso e intenta volver a las repeticiones de antes.`, kgNow, i => Math.max(L(i), Math.min(H(i), was(i))));
+    const groups = new Map(); plan.forEach((_, i) => { if (!miss(i) && kgNow[i] > 0) { const k = String(kgNow[i]); groups.set(k, [...(groups.get(k) || []), i]); } });
+    const ups = done && loaded && !assisted && !hard ? [...groups.values()].filter(g => g.every(reached) && (next(kgNow[g[0]]) - kgNow[g[0]]) / kgNow[g[0]] <= RULES.bigStep).flat() : [];
+    if (ups.length) return out('up', 'part', m`Subes el peso solo en ${ups.length} de ${n} series: las que llegaron al máximo de repeticiones con ese peso. En las demás, mantén el peso y suma una repetición.`, kgNow.map((k, i) => ups.includes(i) ? clean(next(k)) : k), i => ups.includes(i) ? L(i) : target(i));
+    if (stuck && loaded) return floor ? empty() : out('down', 'stall', m`Llevas ${RULES.stall + 1} entrenos sin mejorar con este peso. Baja un 10 % y vuelve a subir.`, change(ease), H, ['Añadir una serie con el mismo peso', 'Cambiar el rango de repeticiones unas semanas', 'Descansar más entre series']);
+    if (low && loaded) return floor ? empty() : out('down', 'low', m`Te quedaste por debajo de ${lo} repeticiones. Con un poco menos de peso trabajarás dentro del rango.`, change(less), L);
     return out('reps', 'double', lo < hi ? m`Aún no llegas a ${hi} repeticiones en todas las series. Mantén el peso y suma una donde puedas.` : m`Aún no completas ${hi} repeticiones en todas las series. Mantén el peso hasta lograrlo.`, kgNow, target);
   }
 
