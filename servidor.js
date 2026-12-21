@@ -6,7 +6,7 @@ const almacen = require('./almacen.js'), hevyClient = require('./hevy.js'), { re
 const { addDays, evaluate, closeSeason, RULES } = Motor, { monday, rankOf, XP } = Rangos, KEEP_DAYS = 365;
 const FILES = { '/': 'app.html', '/demo': 'app.html', '/privacidad': 'privacidad.html', '/privacy': 'privacy.html', '/motor.js': 0, '/rangos.js': 0, '/estilo.css': 0, '/movimiento.js': 0, '/suelo.svg': 0, '/idioma.js': 0, '/compartir.js': 0, '/portada.jpg': 0, '/app.js': 0, '/invitacion.jpg': 0, '/invitar.js': 0, '/invitacion': 'invitacion.html', '/fotos.js': 0 };
 // Dibujos de ejercicios: solo los que lista fotos.js, nunca otra ruta.
-require('./fotos.js'); const PHOTOS = new Set(Object.values(globalThis.FOTOS)), photo = p => { const m = p.match(/^\/ejercicios\/([a-z0-9-]+\.(?:png|jpg))$/); return m && PHOTOS.has(m[1]) ? m[1] : null; };
+require('./fotos.js'); const PHOTOS = new Set(globalThis.FOTOS.files), photo = p => { const m = p.match(/^\/ejercicios\/([a-z0-9-]+\.(?:png|jpg))$/); return m && PHOTOS.has(m[1]) ? m[1] : null; };
 const BADGE = new RegExp(`^/insignias/((?:${Rangos.RANKS.map(r => r.id).join('|')})-(?:128|640)\.webp)$`);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png' };
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -74,21 +74,29 @@ function create(cfg, now = () => new Date()) {
   }
   // Cambia kilos y repeticiones de un ejercicio de una rutina. Antes comprueba que nadie la haya tocado.
   const main = s => s.type !== 'warmup' && s.type !== 'dropset', near = (a, b) => a === b || Math.abs((a ?? -1) - (b ?? -1)) < .01;
-  const writeSets = (u, rid, index, t, updated, values) => locked('rutina:' + u.id, 60000, async () => {
+  // Varios ejercicios de la misma rutina se guardan en una sola escritura. Cada uno queda como un cambio que se puede deshacer.
+  // Con updated, la rutina no puede haber cambiado desde que se leyó; con expect (al deshacer), basta con que ese ejercicio siga como lo dejamos.
+  const writeMany = (u, rid, updated, items) => locked('rutina:' + u.id, 60000, async () => {
       const fresh = await hevy.routine(u.id, rid).catch(e => { throw e.status === 404 ? fail(404, 'Esa rutina ya no existe en Hevy.') : e; });
-      if (fresh.updated_at !== updated) { await store.putRoutine(u.id, fresh); throw fail(409, 'La rutina ha cambiado en Hevy desde que la leímos. Revisa los valores nuevos y vuelve a confirmar.'); }
-      const x = fresh.exercises.find(x => x.index === index && x.exercise_template_id === t), sets = x?.sets.filter(main);
-      if (!sets || sets.length !== values.length) throw fail(409, 'El ejercicio ya no coincide con la rutina. Actualiza desde Hevy.');
-      const before = sets.map(s => ({ kg: s.weight_kg ?? null, reps: s.reps ?? null }));
-      // Si la serie tiene un rango de repeticiones, se respeta: solo cambia el peso.
-      sets.forEach((s, i) => { s.weight_kg = values[i].kg; if (!s.rep_range) s.reps = values[i].reps; });
-      const after = sets.map(s => ({ kg: s.weight_kg, reps: s.reps ?? null }));
+      if (updated !== null && fresh.updated_at !== updated) { await store.putRoutine(u.id, fresh); throw fail(409, 'La rutina ha cambiado en Hevy desde que la leímos. Revisa los valores nuevos y vuelve a confirmar.'); }
+      const done = items.map(({ index, t, values, expect }) => {
+        const x = fresh.exercises.find(x => x.index === index && x.exercise_template_id === t), sets = x?.sets.filter(main);
+        if (!sets || sets.length !== values.length) throw fail(409, 'El ejercicio ya no coincide con la rutina. Actualiza desde Hevy.');
+        if (expect && sets.some((s, i) => !near(s.weight_kg ?? null, expect[i].kg) || (!s.rep_range && (s.reps ?? null) !== expect[i].reps))) throw fail(409, 'Ese ejercicio se ha cambiado después en Hevy. Revísalo allí.');
+        const before = sets.map(s => ({ kg: s.weight_kg ?? null, reps: s.reps ?? null }));
+        // Si la serie tiene un rango de repeticiones, se respeta: solo cambia el peso.
+        sets.forEach((s, i) => { s.weight_kg = values[i].kg; if (!s.rep_range) s.reps = values[i].reps; });
+        return { ex: index, t, title: x.title, before, after: sets.map(s => ({ kg: s.weight_kg, reps: s.reps ?? null })) };
+      });
       await hevy.putRoutine(u.id, fresh);
       const saved = await hevy.routine(u.id, rid); await store.putRoutine(u.id, saved);
-      const got = saved.exercises.find(x => x.index === index && x.exercise_template_id === t)?.sets.filter(main) || [];
-      if (got.length !== after.length || got.some((s, i) => !near(s.weight_kg ?? null, after[i].kg))) throw fail(502, 'Hevy ha aceptado el cambio, pero la rutina no muestra los valores nuevos. Revísala en Hevy.');
-      return { routine: rid, routineTitle: saved.title, ex: index, t, title: x.title, before, after, updated: saved.updated_at };
+      for (const c of done) {
+        const got = saved.exercises.find(x => x.index === c.ex && x.exercise_template_id === c.t)?.sets.filter(main) || [];
+        if (got.length !== c.after.length || got.some((s, i) => !near(s.weight_kg ?? null, c.after[i].kg))) throw fail(502, 'Hevy ha aceptado el cambio, pero la rutina no muestra los valores nuevos. Revísala en Hevy.');
+      }
+      return done.map(c => ({ ...c, routine: rid, routineTitle: saved.title, updated: saved.updated_at }));
   }, false);
+  const writeSets = async (u, rid, index, t, updated, values, expect) => (await writeMany(u, rid, updated, [{ index, t, values, expect }]))[0];
   const gearOf = u => JSON.parse(u.gear || 'null') || Piloto.GEAR[u.unit];
   async function advice(u, workouts) {
     const day = today(u.tz), [tpl, skips, list] = await Promise.all([store.templates(u.id), store.skips(u.id), store.routines(u.id)]);
@@ -170,7 +178,17 @@ function create(cfg, now = () => new Date()) {
     },
     async deshacer(u, b) {
       const c = (await store.changes(u.id)).find(c => c.id === b.id && !c.undone); if (!c) throw fail(404, 'Ese cambio ya no se puede deshacer.');
-      await writeSets(u, c.routine, c.ex, c.t, c.updated, c.before); await store.undone(u.id, c.id);
+      await writeSets(u, c.routine, c.ex, c.t, null, c.before, c.after); await store.undone(u.id, c.id);
+    },
+    // Aplica de una vez todas las recomendaciones pendientes que la persona ha visto y confirmado.
+    async todo(u, b) {
+      ready(u); if (b.confirm !== true) throw fail(400, 'Confirma el cambio antes de guardarlo.');
+      if (!Array.isArray(b.index) || !b.index.length || b.index.length > 40 || !b.index.every(Number.isInteger)) throw fail(400, 'No hay cambios que aplicar.');
+      const r = (await advice(u, await store.workouts(u.id))).routines.find(r => r.id === b.routine); if (!r) throw fail(404, 'No encontramos esa rutina.');
+      if (r.updated !== String(b.updated)) throw fail(409, 'La rutina ha cambiado en Hevy desde que la leímos. Revisa los valores nuevos y vuelve a confirmar.');
+      const recs = b.index.map(i => r.recs.find(x => x.index === i));
+      if (recs.some(x => !x?.sets || x.same || x.skipped)) throw fail(409, 'Las recomendaciones han cambiado. Revisa la lista y vuelve a confirmar.');
+      for (const c of await writeMany(u, r.id, r.updated, recs.map(x => ({ index: x.index, t: x.t, values: x.sets.map(s => ({ kg: s.kg, reps: s.reps })) })))) await store.addChange(u.id, c);
     },
     async descartar(u, b) { const r = (await advice(u, await store.workouts(u.id))).routines.find(r => r.id === b.routine)?.recs.find(x => x.index === b.index); if (r?.last) await store.skip(u.id, `${b.routine}:${b.index}:${r.last.date}`); },
     descanso: async u => { ready(u); await settle(u.id); await store.rest(u.id, monday(today(u.tz))); },

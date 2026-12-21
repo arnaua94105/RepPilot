@@ -249,3 +249,11 @@ dialog::backdrop{background:#000000c7;opacity:0;transition:opacity .2s ease,over
 .sets li.hd{padding:0 0 6px;border-top:0;font-size:13px;font-weight:650;color:var(--mute)}.sets li.hd span{text-align:center}
 .sets{display:grid;grid-template-columns:minmax(70px,1fr) auto auto;column-gap:16px}.sets li{grid-column:1/-1;grid-template-columns:subgrid}
 @media(max-width:760px){.sets{column-gap:8px}}
+
+/* Qué cambia en la rutina, objetivo, aplicar todo y ejercicios sin recomendación */
+.big .lbl{display:block;font-style:normal;font-size:13px;font-weight:650;color:var(--mute);margin-bottom:2px}
+.delta{grid-column:1/-1;font-size:15px;color:var(--soft);margin-top:8px}.rec .delta{padding:8px 12px;border-radius:10px;background:#ffffff08;justify-self:start}
+.step.chg{box-shadow:inset 0 2px 4px #000000b3,0 0 0 2px color-mix(in oklab,var(--go) 70%,transparent)}.step.chg input{color:var(--go)}
+.all{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:18px}.all .mute{font-size:14px}
+.idle{margin-top:12px;padding-block:14px;background:none;box-shadow:inset 0 0 0 1px var(--rule)}.idle summary{cursor:pointer;font-weight:650;color:var(--soft)}
+.idle ul,.alls{display:grid;gap:12px;margin-top:14px}.idle li,.alls li{display:flex;gap:12px;align-items:flex-start}.idle p{font-size:14px;color:var(--mute);margin-top:2px}.alls span{display:block;color:var(--soft);font-size:15px}

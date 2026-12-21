@@ -56,6 +56,7 @@ async function sandbox(name, b) {
   let profile = box.profile;
   if (name === 'perfil') profile = b;
   else if (name === 'rutina') box.changes.unshift({ id: Date.now(), at: new Date().toISOString(), r: b.routine, i: b.index, before: rec(D, b.routine, b.index).now.map(({ kg, reps }) => ({ kg, reps })), after: b.sets, undone: 0 });
+  else if (name === 'todo') for (const i of b.index) { const x = rec(D, b.routine, i); box.changes.unshift({ id: Date.now() + i, at: new Date().toISOString(), r: b.routine, i, before: x.now.map(({ kg, reps }) => ({ kg, reps })), after: x.sets.map(({ kg, reps }) => ({ kg, reps })), undone: 0 }); }
   else if (name === 'deshacer') box.changes.find(c => c.id === b.id).undone = 1;
   else if (name === 'descartar') box.skips.add(b.routine + b.index);
   else if (name === 'descanso') box.rest = !box.rest;
@@ -106,19 +107,23 @@ const MUSCLE = { chest: ['Pecho', 'push'], shoulders: ['Hombros', 'push'], trice
 const GEAR = { barbell: '<path d="M2 12h20M5.500 8.500v7M8.500 6v12M15.500 6v12M18.500 8.500v7"/>', dumbbell: '<path d="M8 12h8M4.500 9.500v5M8 7.500v9M16 7.500v9M19.500 9.500v5"/>', kettlebell: '<path d="M9 10V7.500a3 3 0 0 1 6 0V10"/><circle cx="12" cy="15" r="5"/>', machine: '<path d="M5 21V3h14v18M12 3v8M9 11h6v7H9zM9 14.500h6"/>', plate: '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="2"/>', resistance_band: '<path d="M3 12c3-6 6 6 9 0s6 6 9 0"/>', suspension: '<path d="M10 2 8 15M14 2l2 13M5 16h5M14 16h5"/>', none: '<circle cx="12" cy="4.500" r="2"/><path d="M12 8v7M6.500 11h11M12 15l-4 6M12 15l4 6"/>' };
 const kind = id => D?.plan?.kinds?.[id] || [];
 // Orden: la imagen de Hevy, si la da; si no, un dibujo libre por nombre (fotos.js); si no, el icono propio.
-const foto = title => { const f = title && globalThis.FOTOS?.[title.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()]; return f ? '/ejercicios/' + f : ''; };
+const foto = title => { const f = globalThis.FOTOS?.find(title); return f ? '/ejercicios/' + f : ''; };
 const thumb = (id, size = 'sm', title) => { const u = D?.plan?.thumbs?.[id] || foto(title), [g, m] = kind(id); if (u) return `<img class="thumb ${size}" src="${esc(u)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`; if (!g && !m) return ''; return `<span class="thumb kind ${size} ${MUSCLE[m]?.[1] || 'other'}">${I(GEAR[g] || GEAR.plate)}</span>`; };
 // Título con la zona trabajada debajo, para reconocer el ejercicio de un vistazo.
 const label = (id, title) => { const m = MUSCLE[kind(id)[1]]; return m ? `<span class="nm">${title}<small>${tr(m[0])}</small></span>` : title; };
 // Si una miniatura no carga, desaparece y queda solo el nombre.
 document.addEventListener('error', e => { if (e.target.classList?.contains('thumb')) e.target.remove(); }, true);
+// Una serie en texto corto; con rango de repeticiones solo cuenta el peso, que es lo único que cambia.
+const one = (s, range) => [s.kg === null ? '' : kg(s.kg, 2), s.reps && !range ? '× ' + s.reps : ''].filter(Boolean).join(' ') || t`sin peso`;
+// Qué cambia de verdad en la rutina: «lo que pone ahora → lo que quedará», sin repetir series iguales.
+const delta = x => [...new Set(x.sets.map((s, i) => [one(x.now[i], x.now[i].range), one(s, x.now[i].range)]).filter(([a, b]) => a !== b).map(([a, b]) => `${a} → ${b}`))].join(', ');
 function recCard(x, i, sample) {
   if (!x.sets || x.skipped) return `<li class="card rec keep" style="--i:${i}"><span class="way">${ICON.none}</span><h3 class="named">${thumb(x.t, 'sm', x.title)}${label(x.t, esc(x.title))}</h3><span></span><p>${x.skipped ? t`Has descartado esta recomendación. Habrá otra después de tu próximo entreno.` : esc(tr(x.why))}</p></li>`;
   const [a, b] = aim(x.sets), note = x.guessed ? ' ' + t`Tu rutina no marca repeticiones, así que usamos de 8 a 12.` : '', opts = x.options ? `<ul>${x.options.map(o => `<li>${tr(o)}</li>`).join('')}</ul>` : '';
   if (x.same) return `<li class="card rec keep" data-rec="${x.index}" style="--i:${i}"><span class="way ${x.action}">${ICON[x.action]}</span><h3 class="named">${thumb(x.t, 'sm', x.title)}${label(x.t, esc(x.title))}</h3><p class="kn">${a || b}${a ? `<small>${b}</small>` : ''}</p><p>${esc(tr(x.why))}${note}</p>${opts}</li>`;
   return `<li class="card rec" data-rec="${x.index}" style="--i:${i}"><div class="top"><span class="way ${x.action}">${ICON[x.action]}</span><h3 class="named">${sample ? '' : thumb(x.t, 'sm', x.title)}${sample ? tr(x.title) : label(x.t, esc(x.title))}</h3><span class="sure ${x.confidence}"><i aria-hidden="true"><b></b></i>${tr(SURE[x.confidence])}</span></div>
-    <div class="big">${a ? `<span class="num">${a}</span><b>${b}</b>` : `<span class="num ${b.length > 16 ? 'long' : ''}">${b}</span>`}<small>${t`Última vez: ${doneSets(x.last)}`}</small></div>${gear(x)}
-    <p class="why">${esc(tr(x.why))}${note}</p>${opts}${sample ? '' : `<div class="acts"><button class="btn go" data-apply="${x.index}">${t`Cambiar en la rutina`}</button><button class="btn flat" data-skip="${x.index}">${t`Ahora no`}</button><span class="meta">${tr(TREND[x.trend])}</span></div>`}</li>`;
+    <div class="big"><i class="lbl">${x.action === 'up' || x.action === 'down' ? t`Peso nuevo` : t`Objetivo`}</i>${a ? `<span class="num">${a}</span><b>${b}</b>` : `<span class="num ${b.length > 16 ? 'long' : ''}">${b}</span>`}<small>${t`Última vez: ${doneSets(x.last)}`}</small></div>${gear(x)}
+    <p class="why">${esc(tr(x.why))}${note}</p>${opts}${sample || !x.now ? '' : `<p class="delta">${t`En tu rutina: ${delta(x)}`}</p>`}${sample ? '' : `<div class="acts"><button class="btn go" data-apply="${x.index}">${t`Cambiar en la rutina`}</button><button class="btn flat" data-skip="${x.index}">${t`Ahora no`}</button><span class="meta">${tr(TREND[x.trend])}</span></div>`}</li>`;
 }
 // Aciertos: cada marca es una subida de peso pasada, de la más antigua a la más reciente.
 function proof(c) {
@@ -137,12 +142,12 @@ function hero() {
 }
 const current = () => D.plan.routines.find(x => x.id === routine) || D.plan.routines.find(x => x.id === D.plan.next);
 function today() {
-  const P = D.plan, r = current(), w = D.week, left = Math.max(0, w.goal - w.days.length), ready = r?.recs.filter(x => x.sets && !x.same && !x.skipped).length;
+  const P = D.plan, r = current(), w = D.week, left = Math.max(0, w.goal - w.days.length), todo = r?.recs.filter(x => x.sets && !x.same && !x.skipped) || [], ready = todo.length, rest = r?.recs.filter(x => !x.sets || x.skipped) || [];
   const five = Object.keys(LIFTS).map(k => D.strength.find(s => s.lift === k)).filter(s => s?.level !== undefined);
   const days = [...t`LMXJVSD`].map((l, i) => { const d = Motor.addDays(w.monday, i), on = w.days.includes(d); return `<li class="${on ? 'on' : ''} ${d === w.today ? 'now' : ''}" style="--i:${i}"><i></i><span role="img" aria-label="${day(d, { weekday: 'long' })}${on ? t`, entrenado` : ''}">${l}</span></li>`; }).join('');
   const plan = !P.ok ? t`No hemos podido leer tus rutinas. Comprueba en Hevy que la app tiene ese permiso y pulsa Actualizar.` : !r ? t`Todavía no tienes rutinas en Hevy. Crea una y pulsa Actualizar para recibir recomendaciones.` : '';
   return hero() + `<section class="two"><div><div class="head"><div><h2>${r ? (r.id === P.next ? t`Te toca ${esc(r.title)}` : esc(r.title)) : t`Próximo entreno`}</h2>${r ? `<p>${ready ? t`${many(ready, 'cambio recomendado', 'cambios recomendados')} en esta rutina.` : t`Tu rutina está al día.`}</p>` : ''}</div>${P.routines.length > 1 ? seg('rutina', t`Rutina`, P.routines.slice(0, 12).map(x => ['routine', x.id, x.title, x.id === r?.id])) : ''}</div>
-    ${plan ? `<p class="lead" style="margin-top:16px">${plan}</p>` : ''}${r ? `${proof(P.check)}<ul class="recs">${r.recs.map((x, i) => recCard(x, i)).join('')}</ul>` : ''}</div>
+    ${plan ? `<p class="lead" style="margin-top:16px">${plan}</p>` : ''}${r ? `${proof(P.check)}${ready > 1 ? `<div class="all"><button class="btn go" id="all">${t`Aplicar los ${ready} cambios`}</button><span class="mute">${t`Verás la lista antes de guardar.`}</span></div>` : ''}<ul class="recs">${r.recs.filter(x => !rest.includes(x)).map((x, i) => recCard(x, i)).join('')}</ul>${rest.length ? `<details class="card idle"><summary>${many(rest.length, 'ejercicio sin recomendación', 'ejercicios sin recomendación')}</summary><ul>${rest.map(x => `<li>${thumb(x.t, 'sm', x.title)}<div><b>${esc(x.title)}</b><p>${x.skipped ? t`Has descartado esta recomendación. Habrá otra después de tu próximo entreno.` : esc(tr(x.why))}</p></div></li>`).join('')}</ul></details>` : ''}` : ''}</div>
     <aside class="side"><div class="card"><h2>${t`Esta semana`}</h2><ol class="week" data-see>${days}</ol>
       <p style="margin-top:16px"><b>${!left ? t`Objetivo cumplido.` : w.rest ? t`Semana de descanso.` : left === 1 ? t`Te queda 1 entreno.` : t`Te quedan ${left} entrenos.`}</b> <span class="mute">${w.streak ? t`Racha de ${many(w.streak, 'semana', 'semanas')}.` : t`La racha empieza al cumplir una semana.`}</span></p>${left ? `<div class="acts"><button class="btn steel" id="rest">${w.rest ? t`Quitar el descanso` : t`Planificar descanso`}</button></div>` : ''}</div>
     <div class="card"><h2>${t`Misiones`}</h2><ul>${D.missions.map(m => `<li class="mis ${m.done ? 'done' : ''}"><div><h3>${tr(m.title)}</h3><span class="tag">${m.done ? ICON.ok : ''}+${xp(m.xp)}</span></div><p>${tr(m.text)}</p>${meter(m.n / m.goal, tr(m.title))}<p>${m.done ? t`Completada.` : t`${m.n} de ${m.goal}. Hasta el ${day(m.ends, { weekday: 'long' })}.`}</p></li>`).join('')}</ul></div></aside></section>
@@ -252,10 +257,10 @@ function ask(index) {
   const r = current(), x = r.recs.find(x => x.index === index), d = $('dlg'), w = x.sets.some(s => s.kg !== null), ranged = x.now.every(s => s.range), step = lb() ? Math.round(x.step / LB * 2) / 2 : x.step;
   const now = s => [s.kg === null ? '' : kg(s.kg, 2), s.reps && !s.range ? '× ' + s.reps : ''].filter(Boolean).join(' ') || t`sin peso`;
   // Lo que hiciste de verdad en esa serie el último día (sin calentamientos); si no hay, lo que pone la rutina.
-  const did = i => { const s = x.last?.sets[i]; return s ? t`Última vez: ${now({ kg: s.weight_kg || null, reps: s.reps })}` : t`En la rutina: ${now(x.now[i])}`; };
-  const stepper = (attr, v, label, by, mode) => `<div class="step"><button type="button" data-by="${-by}" aria-label="${t`Bajar ${label}`}">${ICON.none}</button><input ${attr} inputmode="${mode}" autocomplete="off" aria-label="${label}" value="${v}"><button type="button" data-by="${by}" aria-label="${t`Subir ${label}`}">${ICON.reps}</button></div>`;
-  d.innerHTML = `<form method="dialog" novalidate><h2 id="dlg-t">${t`Cambiar ${esc(r.title)}`}</h2><p>${esc(x.title)}. ${esc(tr(x.why))}</p>${x.equipment === 'barbell' ? '<figure class="rack" id="live"><div class="sleeve" aria-hidden="true"></div><figcaption></figcaption></figure>' : ''}
-    <ol class="sets"><li class="hd" aria-hidden="true"><span></span>${w ? `<span>${t`Peso (${unit()})`}</span>` : ''}<span>${t`Repeticiones`}</span></li>${x.sets.map((s, i) => `<li><div><b>${t`Serie ${i + 1}`}</b><small>${did(i)}</small></div>${w ? stepper('data-kg', s.kg === null ? '' : plain(val(s.kg), 2), t`peso de la serie ${i + 1} (${unit()})`, step, 'decimal') : ''}${x.now[i].range ? `<span class="rg">${t`${x.now[i].range[0]} a ${x.now[i].range[1]} rep.`}</span>` : stepper('data-reps', s.reps, t`repeticiones de la serie ${i + 1}`, 1, 'numeric')}</li>`).join('')}</ol>
+  const did = i => { const s = x.last?.sets[i]; return t`En tu rutina: ${now(x.now[i])}` + (s ? '<br>' + t`Última vez: ${now({ kg: s.weight_kg || null, reps: s.reps })}` : ''); };
+  const stepper = (attr, v, label, by, mode, was) => `<div class="step${String(v) !== String(was) ? ' chg' : ''}"><button type="button" data-by="${-by}" aria-label="${t`Bajar ${label}`}">${ICON.none}</button><input ${attr} inputmode="${mode}" autocomplete="off" aria-label="${label}" value="${v}"><button type="button" data-by="${by}" aria-label="${t`Subir ${label}`}">${ICON.reps}</button></div>`;
+  d.innerHTML = `<form method="dialog" novalidate><h2 id="dlg-t">${t`Cambiar ${esc(r.title)}`}</h2><p>${esc(x.title)}. ${esc(tr(x.why))}</p><p class="delta">${t`Cambia en tu rutina: ${delta(x)}. Lo marcado en verde es lo nuevo.`}</p>${x.equipment === 'barbell' ? '<figure class="rack" id="live"><div class="sleeve" aria-hidden="true"></div><figcaption></figcaption></figure>' : ''}
+    <ol class="sets"><li class="hd" aria-hidden="true"><span></span>${w ? `<span>${t`Peso (${unit()})`}</span>` : ''}<span>${t`Repeticiones`}</span></li>${x.sets.map((s, i) => `<li><div><b>${t`Serie ${i + 1}`}</b><small>${did(i)}</small></div>${w ? stepper('data-kg', s.kg === null ? '' : plain(val(s.kg), 2), t`peso de la serie ${i + 1} (${unit()})`, step, 'decimal', x.now[i].kg === null ? '' : plain(val(x.now[i].kg), 2)) : ''}${x.now[i].range ? `<span class="rg">${t`${x.now[i].range[0]} a ${x.now[i].range[1]} rep.`}</span>` : stepper('data-reps', s.reps, t`repeticiones de la serie ${i + 1}`, 1, 'numeric', x.now[i].reps)}</li>`).join('')}</ol>
     <p class="note">${ranged ? t`Tu rango de repeticiones no cambia; en el próximo entreno, apunta a ${x.sets[0].reps}.` + ' ' : ''}${x.warm ? many(x.warm, 'serie de calentamiento', 'series de calentamiento') + ' ' + (x.warm === 1 ? t`no se toca.` : t`no se tocan.`) + ' ' : ''}${t`El resto de la rutina queda igual. Podrás deshacerlo en Cuenta.`}</p><p class="err" role="alert" hidden></p><div class="acts"><button class="btn go" id="save" type="button">${t`Guardar en Hevy`}</button><button class="btn flat">${t`Cancelar`}</button></div></form>`;
   // La barra se carga y descarga en directo con el peso de la primera serie.
   const live = $('live'); let old = [];
@@ -275,6 +280,15 @@ function ask(index) {
     if (bad >= 0) { err.hidden = false; err.textContent = t`Revisa la serie ${bad + 1}: escribe un peso y unas repeticiones válidos.`; return; }
     if (await act(b, 'rutina', { routine: r.id, index, updated: r.updated, sets, confirm: true })) { b.classList.add('ok'); await pause(520); d.close(); document.querySelector(`[data-rec="${index}"]`)?.classList.add('just'); say(DEMO ? t`Guardado en la demo. Con tu cuenta, cambiaría tu rutina de Hevy.` : t`${x.title}: cambio guardado en Hevy.`); } else d.close();
   };
+}
+
+// Todos los cambios de la rutina en una sola confirmación. Se guardan con los valores recomendados; para ajustar uno, usa su botón.
+function askAll() {
+  const r = current(), list = r.recs.filter(x => x.sets && !x.same && !x.skipped), d = $('dlg'); d.oninput = d.onclick = null;
+  d.innerHTML = `<form method="dialog"><h2 id="dlg-t">${t`Aplicar ${list.length} cambios en ${esc(r.title)}`}</h2><p>${t`Se guardan en Hevy de una vez. Las series de calentamiento y el resto de la rutina no se tocan, y cada cambio se puede deshacer en Cuenta.`}</p>
+    <ul class="alls">${list.map(x => `<li>${thumb(x.t, 'sm', x.title)}<div><b>${esc(x.title)}</b><span>${delta(x)}</span></div></li>`).join('')}</ul><div class="acts"><button class="btn go" id="save" type="button">${t`Guardar todo en Hevy`}</button><button class="btn flat">${t`Cancelar`}</button></div></form>`;
+  d.showModal(); $('save').focus({ preventScroll: true });
+  $('save').onclick = async () => { const b = $('save'); if (await act(b, 'todo', { routine: r.id, index: list.map(x => x.index), updated: r.updated, confirm: true })) { b.classList.add('ok'); await pause(520); d.close(); say(DEMO ? t`Guardado en la demo. Con tu cuenta, cambiaría tu rutina de Hevy.` : t`${many(list.length, 'cambio guardado', 'cambios guardados')} en Hevy.`); } else d.close(); };
 }
 
 addEventListener('hashchange', () => D && draw('route'));
@@ -302,6 +316,7 @@ document.addEventListener('click', async e => {
   else if (d.metric) { if (d.metric === metric) return; metric = d.metric; keep(`[data-metric="${metric}"]`); document.querySelector('.chart')?.classList.add('fresh'); }
   else if (d.show) celebrate(+d.show, 'show', b.querySelector('.coin').getBoundingClientRect());
   else if (d.apply) ask(+d.apply);
+  else if (b.id === 'all') askAll();
   else if (d.skip) act(b, 'descartar', { routine: current().id, index: +d.skip });
   else if (d.undo) act(b, 'deshacer', { id: +d.undo }, DEMO ? t`Cambio deshecho.` : t`Cambio deshecho en Hevy.`);
   else if (b.id === 'rest') act(b, 'descanso', {}, D.week.rest ? t`Descanso quitado.` : t`Descanso planificado. Tu racha no se rompe.`);

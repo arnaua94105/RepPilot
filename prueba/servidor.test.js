@@ -180,3 +180,15 @@ test('demo: completa, inventada y sin tocar Hevy', async t => {
   const { f, base } = await setup(t), d = await (await fetch(base + '/api/demo')).json(); a.equal(d.demo, true); a.equal(d.missions.length, 3); a.equal(d.people.length, 6); a.equal(f.st.paths.length, 0);
   a.deepEqual([...new Set(d.plan.routines.flatMap(r => r.recs).map(r => r.action))].sort(), ['down', 'none', 'reps', 'up']);
 });
+
+test('aplicar todos: una sola escritura, un cambio por ejercicio, y cada uno se deshace aunque haya otros despues', async t => {
+  const { f, login } = await setup(t), x = await login('alex'), r0 = await x.setup(), R = f.routines.alex[0], old = structuredClone(R), p = r0.d.plan.routines.find(r => r.id === R.id);
+  const list = p.recs.filter(y => y.sets && !y.same && !y.skipped).map(y => y.index), b = { routine: R.id, index: list, updated: p.updated };
+  a.ok(list.length >= 1, 'hay cambios pendientes');
+  a.equal((await x('todo', b)).status, 400); a.equal((await x('todo', { ...b, confirm: true, updated: 'otra' })).status, 409); a.equal((await x('todo', { ...b, confirm: true, index: [999] })).status, 409); a.equal(f.st.puts.length, 0);
+  const r = await x('todo', { ...b, confirm: true }); a.equal(r.status, 200); a.equal(f.st.puts.length, 1); a.equal(r.d.changes.length, list.length);
+  a.ok(r.d.plan.routines.find(y => y.id === R.id).recs.filter(y => list.includes(y.index)).every(y => y.same), 'la rutina queda como se recomendo');
+  for (const c of r.d.changes) a.equal((await x('deshacer', { id: c.id })).status, 200);
+  const clean = y => JSON.stringify(y.exercises.map(e => ({ ...e, pinned_notes: e.pinned_notes.map(n => n.content) })));
+  a.deepEqual(JSON.parse(clean(R)), JSON.parse(clean(old)));
+});

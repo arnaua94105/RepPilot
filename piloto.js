@@ -64,7 +64,9 @@
     }
     if (full) return out('reps', 'bodyweight', m`Completaste las ${n} series con ${hi} repeticiones. Sin peso que subir, busca una repetición más en cada una.`, kgNow, i => at(i).reps + 1);
     if (cmp < 0 && hist[2] && compare(hist[1], hist[2]) < 0 && loaded) return floor ? empty() : out('down', 'drop2', m`Llevas dos entrenos seguidos bajando. Quita un 10 % y recupera desde ahí.`, change(ease), hi);
-    if (cmp < 0) return out('hold', 'drop', m`Rendiste menos que la vez anterior. Un mal día es normal: repite el mismo peso sin subir.`, kgNow, i => Math.max(lo, Math.min(hi, at(i).reps)));
+    // Un mal día: mismo peso y, como objetivo, volver a las repeticiones del entreno anterior si fue con ese mismo peso.
+    const was = i => { const s = hist[1].sets[Math.min(i, hist[1].sets.length - 1)]; return Math.abs((s.weight_kg || 0) - (at(i).weight_kg || 0)) < .01 ? Math.max(s.reps, at(i).reps) : at(i).reps; };
+    if (cmp < 0) return out('hold', 'drop', m`Rendiste menos que la vez anterior. Un mal día es normal: repite el peso e intenta volver a las repeticiones de antes.`, kgNow, i => Math.max(lo, Math.min(hi, was(i))));
     if (stuck && loaded) return floor ? empty() : out('down', 'stall', m`Llevas ${RULES.stall + 1} entrenos sin mejorar con este peso. Baja un 10 % y vuelve a subir.`, change(ease), hi, ['Añadir una serie con el mismo peso', 'Cambiar el rango de repeticiones unas semanas', 'Descansar más entre series']);
     if (low && loaded) return floor ? empty() : out('down', 'low', m`Te quedaste por debajo de ${lo} repeticiones. Con un poco menos de peso trabajarás dentro del rango.`, change(less), lo);
     return out('reps', 'double', lo < hi ? m`Aún no llegas a ${hi} repeticiones en todas las series. Mantén el peso y suma una donde puedas.` : m`Aún no completas ${hi} repeticiones en todas las series. Mantén el peso hasta lograrlo.`, kgNow, target);
